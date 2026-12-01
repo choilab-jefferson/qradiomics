@@ -1,0 +1,23 @@
+cff-version: 1.2.0
+message: "If you use qradiomics in your research, please cite it as below."
+title: "qradiomics: Reproducible Pure-Python CLI and Library for Quantitative Medical Image Analysis and IBSI Radiomics"
+type: software
+authors:
+  - family-names: Choi
+    given-names: Wookjin
+    orcid: "https://orcid.org/0000-0001-8038-5876"
+    affiliation: "Sidney Kimmel Medical College, Thomas Jefferson University"
+repository-code: "https://github.com/choilab-jefferson/qradiomics"
+url: "https://qradiomics.com/qradiomics/"
+license: MIT
+version: "0.9.9"
+date-released: "2026-11-15"
+keywords:
+  - radiomics
+  - medical-imaging
+  - ibsi
+  - dicom
+  - radiation-oncology
+  - nextflow
+  - survival-analysis
+  - python
