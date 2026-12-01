@@ -17,15 +17,7 @@ from typing import Any, Dict, List, Union
 
 import yaml
 
-from .core import (
-    Cohort,
-    ImageSeries,
-    Patient,
-    ROI,
-    RTStructureSet,
-    Study,
-    TreatmentCourse,
-)
+from .core import ROI, Cohort, ImageSeries, Patient, RTStructureSet, Study, TreatmentCourse
 from .enums import Modality, StudyType
 
 __all__ = ["save_cohort", "load_cohort"]

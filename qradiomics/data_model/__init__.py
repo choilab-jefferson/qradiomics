@@ -9,10 +9,10 @@ them.
 """
 
 from .core import (
+    ROI,
     Cohort,
     ImageSeries,
     Patient,
-    ROI,
     RTStructureSet,
     Study,
     TreatmentCourse,

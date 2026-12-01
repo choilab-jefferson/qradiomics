@@ -7,7 +7,7 @@ and `<OUT>` with your paths.
 | Script | Cohort | Modality | Mask source | Pattern |
 |---|---|---|---|---|
 | `lung1_survival.sh` | [NSCLC-Radiomics (LUNG1)](https://www.cancerimagingarchive.net/collection/nsclc-radiomics/) | CT | DICOM RTSTRUCT GTV-1 | `nsclc-survival` |
-| `nsclc_cetuximab_survival.sh` | [NSCLC-Cetuximab](https://www.cancerimagingarchive.net/collection/nsclc-cetuximab/) | CT | DICOM RTSTRUCT PTV | `nsclc-survival` |
+| `nsclc_cetuximab_survival.sh` | [NSCLC-Cetuximab](https://www.cancerimagingarchive.net/collection/nsclc-cetuximab/) | CT | DICOM RTSTRUCT GTV (ITV/CTV fallback) | `nsclc-survival` |
 | `acrin_heart_classification.sh` | [ACRIN-NSCLC-FDG-PET](https://www.cancerimagingarchive.net/collection/acrin-nsclc-fdg-pet/) | CT | DICOM RTSTRUCT Heart | `ct-default` |
 | `lidc_idri_nodule.sh` | [LIDC-IDRI](https://www.cancerimagingarchive.net/collection/lidc-idri/) | CT | XML annotation → label NRRD | `ct-default` |
 | `ibsi_validation.sh` | [IBSI digital phantom](https://github.com/theibsi/data_sets) | — | bundled | `ct-default` |

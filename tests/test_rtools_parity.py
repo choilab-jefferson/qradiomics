@@ -12,8 +12,9 @@ from qradiomics.feature.rtools import feature_text, feature_text_cxx
 from qradiomics.feature.rtools.extractor import default_binary_path
 from qradiomics.feature.rtools.parity import compare_texts, family_table, synthetic_case
 
-pytestmark = pytest.mark.skipif(not default_binary_path().is_file(),
-                                reason="radiomics-tools FeatureExtraction binary not found")
+pytestmark = pytest.mark.skipif(
+    not default_binary_path().is_file(), reason="radiomics-tools FeatureExtraction binary not found"
+)
 
 SEEDS = list(range(12))
 

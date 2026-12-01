@@ -74,7 +74,7 @@ def geometry(img: np.ndarray, mask: np.ndarray, geom: Geom):
     wsum = seqsum(vals)
     wmom = (idx * np.trunc(vals).astype(np.int64)[:, None]).sum(axis=0)
     wcent = wmom.astype(np.float64) / wsum
-    raw2 = (idx.T.astype(np.float64) @ idx.astype(np.float64))
+    raw2 = idx.T.astype(np.float64) @ idx.astype(np.float64)
     pix2 = float(np.float32(1.0) / np.float32(12.0))
     ncm = raw2 / n - np.outer(centroid, centroid)
     ncm[np.diag_indices(D)] += pix2

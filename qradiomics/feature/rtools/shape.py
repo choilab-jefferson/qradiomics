@@ -143,7 +143,7 @@ def _feret(obj: np.ndarray, spacing) -> float:
     best = 0.0
     step = max(1, 4_000_000 // max(len(cand), 1))
     for a in range(0, len(cand), step):
-        blk = cand[a:a + step]
+        blk = cand[a : a + step]
         acc = np.zeros((len(blk), len(cand)))
         for i in range(D):
             d = (blk[:, None, i] - cand[None, :, i]) * sp[i]
@@ -223,8 +223,16 @@ def shape_statistics(obj: np.ndarray, feat: np.ndarray, geom: Geom, nbins: int):
         c2 = (2.0 * L - 1.0) / 3.0
         for i in range(D):
             for j in range(D):
-                cm[i, j] += float(np.sum(L * (pp[:, i] * pp[:, j] + c1 * (
-                    pp[:, i] * scale[j] + scale[i] * pp[:, j] + c2 * scale[i] * scale[j]))))
+                cm[i, j] += float(
+                    np.sum(
+                        L
+                        * (
+                            pp[:, i] * pp[:, j]
+                            + c1
+                            * (pp[:, i] * scale[j] + scale[i] * pp[:, j] + c2 * scale[i] * scale[j])
+                        )
+                    )
+                )
     centroid /= n
     cm /= n
     pcent = geom.points(centroid[None, :])[0]
@@ -266,17 +274,25 @@ def shape_statistics(obj: np.ndarray, feat: np.ndarray, geom: Geom, nbins: int):
     vmin = float(v.min())
     vmax = float(v.max())
     s1 = float(np.add.accumulate(v)[-1])
-    s2 = float(np.add.accumulate(v ** 2)[-1])
-    s3 = float(np.add.accumulate(v ** 3)[-1])
-    s4 = float(np.add.accumulate(v ** 4)[-1])
+    s2 = float(np.add.accumulate(v**2)[-1])
+    s3 = float(np.add.accumulate(v**3)[-1])
+    s4 = float(np.add.accumulate(v**4)[-1])
     mean = s1 / total
-    var = (s2 - s1 ** 2 / total) / (total - 1) if total > 1 else 0.0
+    var = (s2 - s1**2 / total) / (total - 1) if total > 1 else 0.0
     sigma = _sqrt(var)
     mean2 = mean * mean
     tiny = np.finfo(float).tiny
-    skew = ((s3 - 3.0 * mean * s2) / total + 2.0 * mean * mean2) / (var * sigma) if abs(var * sigma) > tiny else 0.0
-    kurt = (((s4 - 4.0 * mean * s3 + 6.0 * mean2 * s2) / total - 3.0 * mean2 * mean2) / (var * var) - 3.0
-            if abs(var) > tiny else 0.0)
+    skew = (
+        ((s3 - 3.0 * mean * s2) / total + 2.0 * mean * mean2) / (var * sigma)
+        if abs(var * sigma) > tiny
+        else 0.0
+    )
+    kurt = (
+        ((s4 - 4.0 * mean * s3 + 6.0 * mean2 * s2) / total - 3.0 * mean2 * mean2) / (var * var)
+        - 3.0
+        if abs(var) > tiny
+        else 0.0
+    )
     median = 0.0
     cnt = 0.0
     for i in range(nbins):

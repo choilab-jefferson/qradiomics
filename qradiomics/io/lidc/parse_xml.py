@@ -37,10 +37,10 @@ without mutating image volumes. Mask rasterisation lives in
 """
 from __future__ import annotations
 
+import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import List, Optional
-import xml.etree.ElementTree as ET
 
 
 # LIDC XML uses a default namespace. Helper to find tags regardless.

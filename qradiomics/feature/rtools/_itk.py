@@ -187,5 +187,9 @@ def runs(mask: np.ndarray):
     d = np.diff(pad, axis=1)
     rs, xs = np.nonzero(d == 1)
     _, xe = np.nonzero(d == -1)
-    rows = np.stack(np.unravel_index(rs, mask.shape[:-1]), axis=1) if mask.ndim > 1 else np.zeros((len(rs), 0), int)
+    rows = (
+        np.stack(np.unravel_index(rs, mask.shape[:-1]), axis=1)
+        if mask.ndim > 1
+        else np.zeros((len(rs), 0), int)
+    )
     return rows, xs.astype(np.int64), (xe - xs).astype(np.int64)

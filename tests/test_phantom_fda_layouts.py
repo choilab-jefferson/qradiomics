@@ -15,7 +15,6 @@ import pytest
 from qradiomics.phantom_fda import LAYOUT_4, Layout
 from qradiomics.phantom_fda.layouts import LAYOUT_4_BY_ID
 
-
 # ---------------------------------------------------------------------------
 # Layout shape
 # ---------------------------------------------------------------------------

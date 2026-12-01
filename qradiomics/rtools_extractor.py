@@ -291,7 +291,9 @@ class RtoolsExtractor:
                 pass
 
 
-def _extract_native(backend, image_path, mask_path, label, feature_select, bins) -> Dict[str, float]:
+def _extract_native(
+    backend, image_path, mask_path, label, feature_select, bins
+) -> Dict[str, float]:
     """Features from the native port (``backend`` = ``python`` | ``ibsi``)."""
     from qradiomics.feature.rtools import extract_features
 
@@ -304,7 +306,11 @@ def _extract_native(backend, image_path, mask_path, label, feature_select, bins)
             ibsi_kw["bin_number"] = int(kw["rtools_ibsi_bin_number"])
         return extract_features(image_path, mask_path, label=int(label), ibsi=True, **ibsi_kw)
     return extract_features(
-        image_path, mask_path, label=int(label), feature_select=feature_select, number_of_bins=int(bins)
+        image_path,
+        mask_path,
+        label=int(label),
+        feature_select=feature_select,
+        number_of_bins=int(bins),
     )
 
 

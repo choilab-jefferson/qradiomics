@@ -10,21 +10,20 @@ import pytest
 pytest.importorskip("qradiomics_private", reason="requires qradiomics_private overlay")
 
 from qradiomics.shape import (  # type: ignore[import-not-found]
-    spiculation_from_voxel_native,
-    snoh,
     SNoHConfig,
+    snoh,
+    spiculation_from_voxel_native,
 )
 from qradiomics.shape.phantoms import (  # type: ignore
-    make,
-    make_all,
     ALL_PHANTOMS,
-    Phantom,
     HU_PARENCHYMA,
     HU_TUMOR,
     HU_VESSEL,
     HU_WALL,
+    Phantom,
+    make,
+    make_all,
 )
-
 
 # ---- Phantom construction --------------------------------------------------
 

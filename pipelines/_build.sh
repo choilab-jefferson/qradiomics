@@ -38,7 +38,7 @@ build_one lung1 tcia_to_ml \
     --pattern nsclc-survival --task survival
 
 build_one nsclc_cetuximab tcia_to_ml \
-    --collection NSCLC-Cetuximab --roi PTV \
+    --collection NSCLC-Cetuximab --roi "GTV|ITV|CTV" \
     --pattern nsclc-survival --task survival
 
 build_one lidc_idri tcia_to_ml \

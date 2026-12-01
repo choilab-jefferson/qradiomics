@@ -16,13 +16,8 @@ import numpy as np
 import pytest
 
 from qradiomics.io.lidc import LIDCNodule, parse_lidc_xml
-from qradiomics.io.lidc.extract import (
-    _rasterise_nodule,
-    _rasterise_polygon,
-    scan_lidc_dir,
-)
-from qradiomics.io.lidc.parse_xml import Characteristics, LIDCROI
-
+from qradiomics.io.lidc.extract import _rasterise_nodule, _rasterise_polygon, scan_lidc_dir
+from qradiomics.io.lidc.parse_xml import LIDCROI, Characteristics
 
 _TWO_READER_XML = """<?xml version="1.0" encoding="UTF-8"?>
 <LidcReadMessage>
@@ -230,6 +225,7 @@ class TestRasteriseNodule:
 class TestStaple:
     def test_staple_recovers_truth(self):
         import SimpleITK as sitk
+
         from qradiomics.io.lidc import staple_consensus
 
         shape = (10, 10, 10)

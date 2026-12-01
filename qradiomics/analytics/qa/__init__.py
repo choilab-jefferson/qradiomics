@@ -26,13 +26,8 @@ from qradiomics.analytics.qa.detectors import (
     detect_c18_documentation,
     detect_c24_seed_split,
 )
-from qradiomics.analytics.qa.rubric import RUBRIC, GATING_IDS, RubricCheck, get_check
-from qradiomics.analytics.qa.scorecard import (
-    Check,
-    Scorecard,
-    Verdict,
-    band_for,
-)
+from qradiomics.analytics.qa.rubric import GATING_IDS, RUBRIC, RubricCheck, get_check
+from qradiomics.analytics.qa.scorecard import Check, Scorecard, Verdict, band_for
 
 __all__ = [
     "RUBRIC",

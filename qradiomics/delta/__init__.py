@@ -8,11 +8,7 @@ output of :func:`qradiomics.atomic.extract_features` aggregated into a
 longitudinal table.
 """
 
-from .compute import (
-    DeltaPair,
-    compute_delta,
-    compute_trend,
-)
+from .compute import DeltaPair, compute_delta, compute_trend
 
 __all__ = [
     "DeltaPair",

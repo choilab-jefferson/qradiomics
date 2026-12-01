@@ -252,13 +252,13 @@ def download_cmd(
         try:
             from rich.progress import (
                 BarColumn,
+                DownloadColumn,
                 MofNCompleteColumn,
                 Progress,
                 SpinnerColumn,
                 TextColumn,
                 TimeElapsedColumn,
                 TimeRemainingColumn,
-                DownloadColumn,
             )
 
             rich_bar = Progress(

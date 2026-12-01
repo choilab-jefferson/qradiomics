@@ -39,8 +39,8 @@ verification record this harness produces.
 from qradiomics.verification.harness import (
     FeatureExtractor,
     SweepResult,
-    run_ab_sweep,
     compare_feature_dicts,
+    run_ab_sweep,
 )
 from qradiomics.verification.image_parity import (
     ImageDiff,

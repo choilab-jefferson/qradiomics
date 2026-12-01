@@ -106,8 +106,8 @@ class DIMSEBackend(PACSBackend):
         **_: Any,
     ) -> None:
         try:
-            import pynetdicom  # noqa: F401
             import pydicom  # noqa: F401
+            import pynetdicom  # noqa: F401
         except ImportError as e:
             raise PACSUnsupportedError(
                 "DIMSE backend requires the 'pynetdicom' package " "(pip install pynetdicom)."
@@ -170,9 +170,7 @@ class DIMSEBackend(PACSBackend):
     # ------------------------------------------------------------------ C-FIND
 
     def _c_find(self, level: str, filters: Dict[str, Any]) -> List[Dict[str, Any]]:
-        from pynetdicom.sop_class import (
-            PatientRootQueryRetrieveInformationModelFind,
-        )
+        from pynetdicom.sop_class import PatientRootQueryRetrieveInformationModelFind
 
         ae = self._ae()
         ae.add_requested_context(PatientRootQueryRetrieveInformationModelFind)
@@ -241,9 +239,7 @@ class DIMSEBackend(PACSBackend):
 
     def _c_get(self, query_ds, output_dir: Path) -> List[Path]:
         from pynetdicom import build_role, evt
-        from pynetdicom.sop_class import (
-            PatientRootQueryRetrieveInformationModelGet,
-        )
+        from pynetdicom.sop_class import PatientRootQueryRetrieveInformationModelGet
 
         out_dir = Path(output_dir)
         out_dir.mkdir(parents=True, exist_ok=True)

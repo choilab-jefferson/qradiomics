@@ -61,8 +61,13 @@ def test_pattern_without_extractor_resolves_to_rtools():
 def test_shipped_patterns_default_to_rtools_and_keep_pyradiomics_settings():
     loader = PatternLoader()
     ids = [p["pattern_id"] for p in loader.list_patterns()]
-    assert set(ids) >= {"ct-default", "pet-default", "nsclc-survival",
-                        "standard-radiomics", "survival-analysis"}
+    assert set(ids) >= {
+        "ct-default",
+        "pet-default",
+        "nsclc-survival",
+        "standard-radiomics",
+        "survival-analysis",
+    }
     for pid in ids:
         fx = loader.get_pattern(pid).feature_extraction
         assert fx.engine_spec == "rtools", pid
@@ -130,7 +135,9 @@ def test_extract_explicit_pyradiomics_when_available(tmp_path, captured, monkeyp
     assert captured["engines"] == ["pyradiomics"]
 
 
-@pytest.mark.parametrize("args", [["--engine", "pyradiomics"], ["-p", "nsclc-survival", "--engine", "pyradiomics"]])
+@pytest.mark.parametrize(
+    "args", [["--engine", "pyradiomics"], ["-p", "nsclc-survival", "--engine", "pyradiomics"]]
+)
 def test_explicit_pyradiomics_missing_error_explains_install(tmp_path, captured, monkeypatch, args):
     monkeypatch.setattr(extract_mod, "pyradiomics_available", lambda: False)
     res = _invoke(tmp_path, *args)
@@ -140,7 +147,9 @@ def test_explicit_pyradiomics_missing_error_explains_install(tmp_path, captured,
     assert "--engine rtools" in res.output
 
 
-def test_pattern_with_engine_override_uses_rtools_without_pyradiomics(tmp_path, captured, monkeypatch):
+def test_pattern_with_engine_override_uses_rtools_without_pyradiomics(
+    tmp_path, captured, monkeypatch
+):
     monkeypatch.setattr(extract_mod, "pyradiomics_available", lambda: False)
     res = _invoke(tmp_path, "-p", "ct-default", "--engine", "rtools")
     assert res.exit_code == 0, res.output
@@ -166,7 +175,9 @@ def test_plan_json_files_default_to_rtools():
     from pathlib import Path
 
     root = Path(__file__).resolve().parent.parent
-    plans = sorted(root.glob("pipelines/*/plan.json")) + sorted(root.glob("nf-modules/cohorts/*.json"))
+    plans = sorted(root.glob("pipelines/*/plan.json")) + sorted(
+        root.glob("nf-modules/cohorts/*.json")
+    )
     assert len(plans) >= 4  # the public tree ships pipelines/*/plan.json only (no nf-modules/)
     for path in plans:
         assert json.loads(path.read_text())["vars"]["engine"] == "rtools", path.name

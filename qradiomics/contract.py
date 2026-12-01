@@ -13,9 +13,12 @@ from __future__ import annotations
 
 import hashlib
 from dataclasses import dataclass, field, replace
-from typing import Mapping, Sequence
+from typing import TYPE_CHECKING, Mapping, Sequence
 
 import numpy as np
+
+if TYPE_CHECKING:
+    import pandas as pd
 
 __all__ = [
     "SCOPES",
@@ -222,6 +225,7 @@ def gate_encodings_by_icc(
 ) -> list[Encoding]:
     """Validate ``patient_ids``, compute per-feature ICC, and return gated encodings."""
     import pandas as pd
+
     from qradiomics.analytics.robustness import feature_icc
 
     cleaned_pids = _validate_patient_ids(patient_ids)

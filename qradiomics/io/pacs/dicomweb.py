@@ -9,12 +9,7 @@ from typing import Any, Dict, List, Optional
 
 import httpx
 
-from .base import (
-    PACSBackend,
-    PACSConnectionError,
-    PACSError,
-    PACSNotFoundError,
-)
+from .base import PACSBackend, PACSConnectionError, PACSError, PACSNotFoundError
 
 
 def _first(value: Any) -> Any:

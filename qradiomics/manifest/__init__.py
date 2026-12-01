@@ -10,7 +10,7 @@ See [[wiki/architecture/ATOMIC_UNIT_AND_STAGES]] §1.1 for the formal
 hierarchy and §1.2 for the manifest schema.
 """
 
-from .io import flatten_cohort, read_manifest, write_manifest, MANIFEST_COLUMNS
+from .io import MANIFEST_COLUMNS, flatten_cohort, read_manifest, write_manifest
 
 __all__ = [
     "MANIFEST_COLUMNS",

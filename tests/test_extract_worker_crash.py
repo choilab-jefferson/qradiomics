@@ -19,9 +19,7 @@ from click.testing import CliRunner
 # is inherited by workers. On spawn-based platforms it would not be, so scope
 # this test to Linux.
 pytestmark = [
-    pytest.mark.skipif(
-        sys.platform != "linux", reason="relies on fork-inherited monkeypatch"
-    ),
+    pytest.mark.skipif(sys.platform != "linux", reason="relies on fork-inherited monkeypatch"),
     pytest.mark.skipif(
         importlib.util.find_spec("radiomics") is None,
         reason="pyradiomics (optional extra) not installed",

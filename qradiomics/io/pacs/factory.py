@@ -2,12 +2,11 @@
 
 from __future__ import annotations
 
-from typing import Any, Optional, Union
 from pathlib import Path
+from typing import Any, Optional, Union
 
 from .base import PACSBackend, PACSUnsupportedError
 from .config import PACSProfile, load_profile
-
 
 _BACKEND_ALIASES = {
     "orthanc": "orthanc",

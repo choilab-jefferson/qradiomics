@@ -39,6 +39,21 @@ Without the overlay, those imports raise ImportError. Use
 
 # --- Public-release surface --------------------------------------------------
 from .ahsn import AHSNConfig, ahsn, find_tall_peak, normal_spherical
+from .contour_set import (
+    CSET_GEO_COLS,
+    GTV_TOKENS,
+    PTV_TOKENS,
+    TARGET_TOKENS,
+    ContourSetMetrics,
+    classify_contour_role,
+    cset_nodal_to_primary_ratio,
+    cset_nodal_vol_fraction,
+    cset_vol_entropy,
+    extract_contour_set_metrics,
+    is_GTV_or_tumor_roi,
+    is_nodal_roi,
+    is_primary_tumor_roi,
+)
 from .detection import Candidate, detect_candidates, dot_value, extract_block, make_scales
 from .hessian import SurfaceElements, hessian_3d, hessian_eigendecomp, surface_elements
 from .mesh_utils import (
@@ -63,36 +78,6 @@ from .phantoms import (
     saddle,
     sphere,
 )
-from .spiculation import (
-    ClassifyConfig,
-    Peak,
-    SpiculationFeatures,
-    angle_distortion,
-    area_distortion,
-    classify_peak,
-    detect_peaks,
-    mobius_area_center,
-    peaks_to_surfacelets,
-    spherical_parameterization,
-    spiculation_features,
-    spiculation_from_voxel,
-    zscore_area_distortion,
-)
-from .contour_set import (
-    CSET_GEO_COLS,
-    ContourSetMetrics,
-    GTV_TOKENS,
-    PTV_TOKENS,
-    TARGET_TOKENS,
-    classify_contour_role,
-    cset_nodal_to_primary_ratio,
-    cset_nodal_vol_fraction,
-    cset_vol_entropy,
-    extract_contour_set_metrics,
-    is_GTV_or_tumor_roi,
-    is_nodal_roi,
-    is_primary_tumor_roi,
-)
 from .solid_remodeling import (
     BASE_SOLID_ARCH_COLS,
     D0_COLS,
@@ -115,6 +100,21 @@ from .solid_remodeling import (
     slope,
     slope_ok,
     theil_sen,
+)
+from .spiculation import (
+    ClassifyConfig,
+    Peak,
+    SpiculationFeatures,
+    angle_distortion,
+    area_distortion,
+    classify_peak,
+    detect_peaks,
+    mobius_area_center,
+    peaks_to_surfacelets,
+    spherical_parameterization,
+    spiculation_features,
+    spiculation_from_voxel,
+    zscore_area_distortion,
 )
 from .wall_elim import wall_eliminate
 

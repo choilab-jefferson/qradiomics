@@ -20,20 +20,9 @@ files instead of one bit-packed uint8 because pyradiomics expects a
 single label value per mask.
 """
 
-from .parse_xml import (
-    LIDCNodule,
-    LIDCReader,
-    LIDCROI,
-    parse_lidc_xml,
-)
-from .extract import (
-    convert_patient,
-    scan_lidc_dir,
-)
-from .staple import (
-    staple_consensus,
-    staple_patient,
-)
+from .extract import convert_patient, scan_lidc_dir
+from .parse_xml import LIDCROI, LIDCNodule, LIDCReader, parse_lidc_xml
+from .staple import staple_consensus, staple_patient
 
 __all__ = [
     "LIDCNodule",

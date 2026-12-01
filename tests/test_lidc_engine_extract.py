@@ -48,7 +48,9 @@ def test_default_engine_routes_through_registry_not_atomic():
 
     def fake_run_multi(engines, job_id, manifest_path, job_dir, extraction_settings, jobs=1):
         assert engines == ["rtools"]
-        pd.DataFrame([{"patient_id": "row", "f": 2.0}]).to_csv(job_dir / "features.csv", index=False)
+        pd.DataFrame([{"patient_id": "row", "f": 2.0}]).to_csv(
+            job_dir / "features.csv", index=False
+        )
         return {"status": "extracted"}
 
     with patch.object(engine_extract, "extract_features") as mock_extract, patch.object(

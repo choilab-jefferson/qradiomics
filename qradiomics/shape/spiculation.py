@@ -59,12 +59,12 @@
 """
 from __future__ import annotations
 
+import warnings
 from collections import defaultdict
 from dataclasses import dataclass, field
 from typing import Iterable
 
 import numpy as np
-import warnings
 from scipy.sparse import coo_matrix, csr_matrix, diags
 from scipy.sparse.csgraph import connected_components
 from scipy.sparse.linalg import splu, spsolve
@@ -84,11 +84,11 @@ from .mesh_utils import (
     voxel_to_mesh,
 )
 
-
 # =====================================================================
 # Möbius Area-Mass Centering & Conformal Spherical Parameterization
 # (Kazhdan et al. 2012 cMCF; Möbius centering idea from Nadeem et al. 2017)
 # =====================================================================
+
 
 def _per_vertex_area_lcsr(verts: np.ndarray, faces: np.ndarray) -> np.ndarray:
     """Per-vertex sum of incident triangle areas (`area_distortions.m` L520-533)."""
@@ -164,7 +164,10 @@ def _mean_abs_corner_log_ratio(ang: np.ndarray, ang_ref: np.ndarray) -> float:
 
 
 def _intrinsic_delaunay_flips(
-    F: np.ndarray, l0d: dict, u: np.ndarray, max_pass: int = 50,
+    F: np.ndarray,
+    l0d: dict,
+    u: np.ndarray,
+    max_pass: int = 50,
 ) -> tuple[np.ndarray, int]:
     """Flip edges of an intrinsic triangulation until it is Delaunay.
 
@@ -212,8 +215,9 @@ def _intrinsic_delaunay_flips(
                 continue
             if not (int(F[f2, (c2 + 1) % 3]) == j and int(F[f2, (c2 + 2) % 3]) == i):
                 continue  # inconsistent orientation
-            l0d[key(k, m)] = (l0d[key(i, m)] * l0d[key(j, k)]
-                              + l0d[key(m, j)] * l0d[key(k, i)]) / l0d[key(i, j)]
+            l0d[key(k, m)] = (
+                l0d[key(i, m)] * l0d[key(j, k)] + l0d[key(m, j)] * l0d[key(k, i)]
+            ) / l0d[key(i, j)]
             del l0d[key(i, j)]
             F[f1] = (i, m, k)
             F[f2] = (m, j, k)
@@ -226,7 +230,10 @@ def _intrinsic_delaunay_flips(
 
 
 def _yamabe_refine(
-    verts: np.ndarray, faces: np.ndarray, sphere: np.ndarray, n_newton: int,
+    verts: np.ndarray,
+    faces: np.ndarray,
+    sphere: np.ndarray,
+    n_newton: int,
     n_embed: int = 100,
     flip: bool = False,
 ) -> tuple[np.ndarray, dict]:
@@ -280,8 +287,9 @@ def _yamabe_refine(
     tri_faces, edges0, fe0 = faces, edges, fe
 
     # 1. least-squares init of u
-    A = coo_matrix((np.full(2 * E, 0.5), (np.repeat(np.arange(E), 2), edges.ravel())),
-                   shape=(E, V)).tocsr()
+    A = coo_matrix(
+        (np.full(2 * E, 0.5), (np.repeat(np.arange(E), 2), edges.ravel())), shape=(E, V)
+    ).tocsr()
     rhs = A.T @ np.log(ls / l0)
     try:
         u = _spsolve((A.T @ A + diags(np.full(V, 1e-9))).tocsc(), rhs)
@@ -333,9 +341,16 @@ def _yamabe_refine(
         w = np.zeros(E)
         for c in range(3):
             np.add.at(w, fe[:, c], 0.5 * cot[:, c])
-        H = coo_matrix((np.concatenate([-w, -w]),
-                        (np.concatenate([edges[:, 0], edges[:, 1]]),
-                         np.concatenate([edges[:, 1], edges[:, 0]]))), shape=(V, V)).tocsr()
+        H = coo_matrix(
+            (
+                np.concatenate([-w, -w]),
+                (
+                    np.concatenate([edges[:, 0], edges[:, 1]]),
+                    np.concatenate([edges[:, 1], edges[:, 0]]),
+                ),
+            ),
+            shape=(V, V),
+        ).tocsr()
         H = H + diags(-np.asarray(H.sum(axis=1)).ravel() + 1e-8)
         try:
             du = _spsolve(H.tocsc(), -(res - res.mean()))
@@ -363,7 +378,7 @@ def _yamabe_refine(
             res = _curv(ang) - k_t
 
     # 4. re-embed on S^2 toward the Yamabe edge lengths
-    ll = ll * np.sqrt((ls ** 2).sum() / ((ll ** 2).sum() + 1e-12))
+    ll = ll * np.sqrt((ls**2).sum() / ((ll**2).sum() + 1e-12))
     deg = np.bincount(edges.ravel(), minlength=V).astype(np.float64)[:, None]
     x = sphere.astype(np.float64).copy()
     for _ in range(int(n_embed)):
@@ -390,8 +405,9 @@ def _yamabe_refine(
         return _fallback("flipped_faces")
     if _mean_abs_corner_log_ratio(ang_x, ang_orig) >= info["angle_dist_before"]:
         return _fallback("no_gain")
-    info.update(applied=True, reason="applied",
-                angle_dist_after=_mean_abs_corner_log_ratio(ang_x, ang_orig))
+    info.update(
+        applied=True, reason="applied", angle_dist_after=_mean_abs_corner_log_ratio(ang_x, ang_orig)
+    )
     return x, info
 
 
@@ -488,8 +504,13 @@ def spherical_parameterization(
     nv1 = v1 / (np.linalg.norm(v1, axis=1, keepdims=True) + 1e-12)
 
     if yamabe_refine > 0:
-        nv1, yinfo = _yamabe_refine(mesh.vertices.astype(np.float64), mesh.faces, nv1,
-                                    int(yamabe_refine), flip=bool(yamabe_flip))
+        nv1, yinfo = _yamabe_refine(
+            mesh.vertices.astype(np.float64),
+            mesh.faces,
+            nv1,
+            int(yamabe_refine),
+            flip=bool(yamabe_flip),
+        )
         info["yamabe"] = yinfo
     if mobius_center and balance_alpha <= 0.0:
         nv1 = mobius_area_center(nv1, va_orig)
@@ -520,6 +541,7 @@ def spherical_parameterization(
 # =====================================================================
 # Per-vertex area & angle distortion (Nadeem et al. 2017 & CMPB 2021)
 # =====================================================================
+
 
 def area_distortion(mesh: Mesh, sphere_pos: np.ndarray) -> np.ndarray:
     """Per-vertex normalized log area ratio `log(A_sphere_norm / A_orig_norm)`.
@@ -556,6 +578,7 @@ def angle_distortion(mesh: Mesh, sphere_pos: np.ndarray) -> np.ndarray:
     Returns `(F,)` float32 array of `log(min_angle_sphere / min_angle_orig)`.
     Near-zero values confirm conformal (angle-preserving) parameterization.
     """
+
     def _min_face_angles(verts: np.ndarray, faces: np.ndarray) -> np.ndarray:
         F = len(faces)
         angles = np.zeros((3, F), dtype=np.float64)
@@ -579,17 +602,18 @@ def angle_distortion(mesh: Mesh, sphere_pos: np.ndarray) -> np.ndarray:
 # Peak (spike) detection — Choi et al. (CMPB 2021) §2.3
 # =====================================================================
 
+
 @dataclass(frozen=True)
 class Peak:
-    apex: int                       # vertex index of local min Δarea
-    members: np.ndarray             # vertex indices belonging to peak (np.int64)
-    height: float                   # peak height (2 * fwhm_height in LCSR, or centroid step sum)
-    width: float                    # FWHM contour max diameter (mm)
-    mean_distortion: float          # mean Δarea over members
-    var_distortion: float           # variance Δarea over members
-    solid_angle: float              # FWHM base disk solid angle A_FWHM / height^2 (sr)
-    height1: float = 0.0            # direct baseline-centroid to apex Euclidean distance (mm)
-    rimchange: float = 0.0          # perimeter contraction from baseline to innermost rim (mm)
+    apex: int  # vertex index of local min Δarea
+    members: np.ndarray  # vertex indices belonging to peak (np.int64)
+    height: float  # peak height (2 * fwhm_height in LCSR, or centroid step sum)
+    width: float  # FWHM contour max diameter (mm)
+    mean_distortion: float  # mean Δarea over members
+    var_distortion: float  # variance Δarea over members
+    solid_angle: float  # FWHM base disk solid angle A_FWHM / height^2 (sr)
+    height1: float = 0.0  # direct baseline-centroid to apex Euclidean distance (mm)
+    rimchange: float = 0.0  # perimeter contraction from baseline to innermost rim (mm)
 
     @property
     def vertices_idx(self) -> np.ndarray:
@@ -782,13 +806,15 @@ def detect_peaks(
             pool = deeper if len(deeper) > 0 else (interior if len(interior) > 0 else comp)
             apex = int(pool[np.argmin(nd[pool])])
             final_centers = np.vstack(new_centers + [verts[apex]])
-            raw_spikes.append({
-                "baseline": new_rims[0],
-                "rims": new_rims,
-                "l_center": final_centers,
-                "vertices": base_verts,
-                "apex": apex,
-            })
+            raw_spikes.append(
+                {
+                    "baseline": new_rims[0],
+                    "rims": new_rims,
+                    "l_center": final_centers,
+                    "vertices": base_verts,
+                    "apex": apex,
+                }
+            )
             return
 
         if len(sub_comps) == 1:
@@ -839,7 +865,7 @@ def detect_peaks(
                 break
         if fwhmi > 0:
             fwhm_base = rims[fwhmi - 1]
-            diffs = np.diff(l_center[fwhmi - 1:], axis=0)
+            diffs = np.diff(l_center[fwhmi - 1 :], axis=0)
             fwhm_height = float(np.linalg.norm(diffs, axis=1).sum())
         else:
             fwhm_base = rims[0]
@@ -857,10 +883,8 @@ def detect_peaks(
         # Solid angle of the FWHM base disk (`measure_spikes.m` L843-858)
         ctr_fwhm = pts_fwhm.mean(axis=0)
         p_next = np.roll(pts_fwhm, -1, axis=0)
-        fan_areas = 0.5 * np.linalg.norm(
-            np.cross(pts_fwhm - ctr_fwhm, p_next - ctr_fwhm), axis=1
-        )
-        solid_angle = float(fan_areas.sum()) / max(height ** 2, 1e-6)
+        fan_areas = 0.5 * np.linalg.norm(np.cross(pts_fwhm - ctr_fwhm, p_next - ctr_fwhm), axis=1)
+        solid_angle = float(fan_areas.sum()) / max(height**2, 1e-6)
 
         v_all = np.unique(np.concatenate(rims + [spk["vertices"], [apex]])).astype(np.int64)
         if len(v_all) < min_peak_size:
@@ -888,6 +912,7 @@ def detect_peaks(
 # Peak classification: spiculation / lobulation / attachment
 # =====================================================================
 
+
 @dataclass(frozen=True)
 class ClassifyConfig:
     """Thresholds from Choi et al. (*CMPB* 2021, `spiculation_quantification.m` L211, L409 & `measure_spikes.m` L856):
@@ -895,9 +920,10 @@ class ClassifyConfig:
     - `width_min = 1.5` mm (`th_noise / 2 = 1.5`)
     - `solid_angle_max = 0.65` sr (`spikes(pki).angle <= 0.65` -> spiculation, `> 0.65` -> lobulation)
     """
-    height_min: float = 3.0          # th_noise in mm (spiculation_quantification.m L211, L409)
-    width_min: float = 1.5           # th_noise / 2 in mm (spiculation_quantification.m L409)
-    solid_angle_max: float = 0.65    # omega_t in steradians (measure_spikes.m L856)
+
+    height_min: float = 3.0  # th_noise in mm (spiculation_quantification.m L211, L409)
+    width_min: float = 1.5  # th_noise / 2 in mm (spiculation_quantification.m L409)
+    solid_angle_max: float = 0.65  # omega_t in steradians (measure_spikes.m L856)
 
 
 def classify_peak(
@@ -927,18 +953,22 @@ def classify_peak(
 # Interpretable spiculation features (Choi et al., CMPB 2021 §2.3)
 # =====================================================================
 
+
 @dataclass(frozen=True)
 class SpiculationFeatures:
     """Choi et al. (CMPB 2021) interpretable spiculation & surface morphology feature set."""
-    Np: int            # number of valid surface peaks (above noise threshold)
-    Na: int            # number of acute spiculations (solid_angle <= 0.65 sr)
-    Nl: int            # number of broader lobulations (solid_angle > 0.65 sr)
-    Na_att: int        # number of attached peaks
-    s1: float          # area-distortion sharpness score = Σ_i (mean Δarea_i × height_i) / Σ_i height_i
-    s2: float          # area-distortion irregularity score = Σ_i (var Δarea_i × height_i) / Σ_i height_i
-    spic_a: float = 0.0       # cumulative solid-angle-weighted height = Σ_i exp(-ω_i) × height1_i
-    spic_b: float = 0.0       # normalized cosine-solid-angle height = Σ_i cos(ω_i) × height1_i / Σ_i height1_i
-    roundness: float = 0.0    # isoperimetric mesh roundness 4π r_eq^2 / Area
+
+    Np: int  # number of valid surface peaks (above noise threshold)
+    Na: int  # number of acute spiculations (solid_angle <= 0.65 sr)
+    Nl: int  # number of broader lobulations (solid_angle > 0.65 sr)
+    Na_att: int  # number of attached peaks
+    s1: float  # area-distortion sharpness score = Σ_i (mean Δarea_i × height_i) / Σ_i height_i
+    s2: float  # area-distortion irregularity score = Σ_i (var Δarea_i × height_i) / Σ_i height_i
+    spic_a: float = 0.0  # cumulative solid-angle-weighted height = Σ_i exp(-ω_i) × height1_i
+    spic_b: float = (
+        0.0  # normalized cosine-solid-angle height = Σ_i cos(ω_i) × height1_i / Σ_i height1_i
+    )
+    roundness: float = 0.0  # isoperimetric mesh roundness 4π r_eq^2 / Area
     classes: list[str] = field(default_factory=list)
 
     def as_dict(self) -> dict[str, float]:
@@ -1017,6 +1047,7 @@ def spiculation_features(
 # End-to-end voxel → features pipeline
 # =====================================================================
 
+
 def spiculation_from_voxel(
     mask: np.ndarray,
     attachment_mask: np.ndarray | None = None,
@@ -1064,10 +1095,7 @@ def spiculation_from_voxel(
         vertex_attach = attachment_mask[v_idx[:, 0], v_idx[:, 1], v_idx[:, 2]].astype(bool)
 
     # Filter out small noise spikes (`spiculation_quantification.m` L409: `l_height > th_noise & l_width > th_noise/2`)
-    valid_peaks = [
-        p for p in raw_peaks
-        if classify_peak(p, cfg, vertex_attach) != "small"
-    ]
+    valid_peaks = [p for p in raw_peaks if classify_peak(p, cfg, vertex_attach) != "small"]
     rnd = mesh_roundness(mesh)
     feats = spiculation_features(valid_peaks, cfg, vertex_attach, roundness=rnd)
     return feats, valid_peaks, nd, mesh
@@ -1076,6 +1104,7 @@ def spiculation_from_voxel(
 # =====================================================================
 # Bridge: spiculation peaks → mesh-domain surface-lets
 # =====================================================================
+
 
 def peaks_to_surfacelets(
     mesh: Mesh,

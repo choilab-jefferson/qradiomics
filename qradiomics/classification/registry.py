@@ -259,7 +259,9 @@ def _tpot(rs: int) -> tuple[Pipeline, dict[str, list[Any]]]:
     try:
         import tpot as _tpot_pkg  # type: ignore[import-not-found]
         from tpot import TPOTClassifier  # type: ignore[import-not-found]
-        from tpot.search_spaces.pipelines import SequentialPipeline  # type: ignore[import-not-found]
+        from tpot.search_spaces.pipelines import (
+            SequentialPipeline,  # type: ignore[import-not-found]
+        )
     except ImportError as exc:
         raise ImportError("pip install qradiomics[automl]") from exc
     from sklearn.base import BaseEstimator, ClassifierMixin

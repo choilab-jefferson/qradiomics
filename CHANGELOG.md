@@ -1,5 +1,51 @@
 # Changelog
 
+## v0.9.10 (2026-12-01)
+
+No dependency changes; no files removed; the 5 shipped patterns and the `rtools`
+default engine are unchanged.
+
+- **Behaviour change: NSCLC-Cetuximab target ROI is now GTV-based, never PTV.**
+  The cohort pipeline previously segmented the PTV; it now selects, per patient,
+  the first matching tier of `GTV -> ITV/MIP GTV -> CTV`:
+  1. exact `GTV`, then a primary-GTV variant (`GTV_Lung`, `GTV1`, `GTVprimary`, `GTVtumour`, ...);
+  2. numbered duplicate GTVs (`GTV 2`/`GTV 3`, `gtv_1`, ...): the lowest-numbered one;
+  3. 4DCT sets: the middle (50%) phase or the exhale GTV (an unordered exhale set falls
+     through to ITV/CTV and is flagged `ambiguous_exhale`);
+  4. `ITV` or a MIP GTV: the smaller volume wins when both exist;
+  5. exact `CTV`.
+  Composites (`Total Lung -GTV`), margin expressions, nodal and PET-only GTVs are never
+  selected, and any name containing `PTV` is refused. Patients with no usable
+  target are excluded and counted.
+  - New `qradiomics.io.roi_select` (the selection rule) and `qradiomics.io.seg_label`
+    (Slicer multi-segment `*.seg.nrrd` -> binary label NRRD, layers OR-ed; unsupported
+    layouts are refused instead of being mis-indexed; needs the optional `pynrrd`).
+  - New `pipelines/nsclc_cetuximab/select_roi.py`: writes an auditable per-patient
+    `roi_manifest.csv` (`roi_used`, `tier`, `roi_volume_cc`, `flag`, piece volumes) and
+    optionally `<pid>_target-label.nrrd`.
+  - `qr convert from-manifest --roi 'GTV|ITV|CTV'` and `qr convert rtstruct
+    --roi-candidates 'GTV|ITV|CTV'` accept a tier list (same rule, ITV vs MIP GTV
+    decided by voxel volume); a PTV passed as `--roi`/candidate, or an RTSTRUCT whose
+    first ROI is a PTV under `default-first`, now raises an error. With a tier list,
+    `from-manifest` names the masks `<pid>_target-label.nrrd`.
+  - `pipelines/nsclc_cetuximab/{plan.json,prefect_flow.py}`, `pipelines/_build.sh`,
+    `examples/nsclc_cetuximab_survival.sh` (`ROI_CANDIDATES` replaces `ROI`; masks are
+    named `<pid>_target-label.nrrd`) and `examples/README.md` use the GTV rule.
+    Existing scripts that set `ROI=PTV` no longer work by design.
+  - `nsclc-survival` template description now states the ITV/CTV substitute.
+- **Reproducibility report refreshed** (`reports/reproducibility.md`): the Lung1 ->
+  NSCLC-Cetuximab transfer is re-run on the GTV-based ROI (c-index 0.554, 95% CI
+  [0.519, 0.590], n=459) and Lung1 internal CV is 0.579 +/- 0.028 (n=419). The
+  Aerts-2014 comparison numbers that were not evaluated in that paper are removed;
+  the earlier PTV-based runs are labelled superseded. Feature values from the
+  superseded PTV runs are not comparable to the new GTV-based ones.
+- Repository metadata: added `CITATION.cff` (GitHub "Cite this repository" / Zenodo)
+  and replaced the static version badge in the README with live PyPI version and
+  download badges.
+- Maintenance, no behaviour change: black/isort/flake8 formatting across
+  `qradiomics/` and `tests/`; `pandas` import under `TYPE_CHECKING` in
+  `qradiomics.contract`.
+
 ## v0.9.9 (2026-11-14)
 
 - **Behaviour change: `rtools` is now the default extraction engine everywhere** (#28).

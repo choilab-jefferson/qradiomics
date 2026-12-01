@@ -27,8 +27,8 @@ All numerical results were produced with qradiomics-public alone (no MATLAB, no 
 
 | Paper | Cohort | Pipeline | Result | Reference | Verdict |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| Aerts 2014 | lung1 (n=420) | Cox PH 5-fold CV | c-index **0.580 ± 0.029** | 0.65 (paper lung1) | ✓ within 0.07 |
-| Aerts 2014 — external | lung1 → NSCLC-Cetuximab (n=460) | Aerts signature transfer | c-index **0.562** | 0.69 (paper lung2/lung3) | ✓ above 0.5 (signal transfers) |
+| Aerts 2014 signature, internal | lung1 (n=419), internal 5-fold CV within Lung1 | Cox PH 5-fold CV | c-index **0.579 ± 0.028** (95% CI [0.544, 0.611]) | n/a (not evaluated in Aerts 2014) | internal CV, no external claim |
+| Aerts signature transfer | lung1 → NSCLC-Cetuximab (n=459, GTV-based ROI) | Aerts signature transfer | c-index **0.554** (95% CI [0.519, 0.590]); GTV-only n=342: **0.564** [0.524, 0.605] | n/a (not evaluated in Aerts 2014) | exploratory; c-index above 0.5 |
 | **Choi 2014 CMPB — AHSN** | LIDC-IDRI 1,018 (33,108 candidates) | `ahsn_proxy.py` + RF, patient-grouped 5-fold | AUC **0.727 ± 0.005** | 0.85 – 0.93 (paper, 84-scan pilot LIDC) | ✓ AHSN signal validated; conservative proxy |
 | **Choi 2018 Med Phys — radiomics** | LIDC-IDRI 4,248 nodules | `methods_compare.py` `radiomics50` | AUC **0.872 ± 0.010** | 0.83 – 0.95 (paper Tables 2-4) | ✓ in paper range |
 | **Choi 2021 CMPB — spiculation only** | LIDC-IDRI 4,248 nodules | `methods_compare.py` `spic6` | AUC **0.816 ± 0.006** | 0.80 – 0.85 (paper Table 5) | ✓✓ exact reproduction |
@@ -43,7 +43,7 @@ The **three of the four targeted Choi reproductions land at or above the paper's
 | Cohort | Source | Patients | Nodules / lesions | Note |
 | :--- | :--- | --: | --: | :--- |
 | lung1 / NSCLC-Radiomics | TCIA | 420 | 420 GTV-1 | Aerts 2014 discovery cohort |
-| NSCLC-Cetuximab / RTOG-0617 | local DICOM (Bradley 2015 trial) | 489 / 490 | PTV-based | external for Aerts |
+| NSCLC-Cetuximab / RTOG-0617 | local DICOM (Bradley 2015 trial) | 489 / 490 (459 with outcome) | GTV-based (GTV, else ITV/CTV; 364 GTV, 7 GTV variant, 6 numbered GTV, 11 4D GTV, 94 ITV/MIP GTV, 7 CTV; 1 PTV-only excluded) | exploratory transfer of the Aerts signature |
 | **LIDC-IDRI** (completed reference) | TCIA + LIDC-XML-only.zip | **1,018** (1,010 patients) | 4,248 (≥ 8-voxel) | 7 academic institutions + 8 imaging vendors, 244,527 images, standardised 2-stage blinded/unblinded read |
 | **LIDC-PM** | LIDC-IDRI subset (pinned from CIR) | **72** | 474 | pathology-confirmed; the same IDs CIR 2022 tests on |
 | **LUNGx / SPIE-AAPM-NCI** | TCIA + TCIA truth xlsx | 74 | 91 (60-test + 10-cal + …) | 1:1 size-matched benign/malignant by design — deliberately hard external |
@@ -87,17 +87,20 @@ Modelling: 5-fold stratified CV, leakage-safe (corr < 0.95 drop + univariate top
 
 | Setup | c-index |
 | :--- | :--- |
-| 5-fold CV (mean ± std) | **0.580 ± 0.029** |
-| Held-out fit | 0.585 |
-| Aerts 2014 published (lung1) | 0.65 |
+| 5-fold CV (mean ± std), n=419, e=372 | **0.579 ± 0.028** |
+| Pooled out-of-fold c-index, 95% CI | 0.578 [0.544, 0.611] |
+| Aerts 2014 published | n/a (not evaluated in Aerts 2014) |
 
 ### 3.2 Lung1 → NSCLC-Cetuximab external validation
 
-| Train | Test | c-index | Aerts published |
+| Train | Test | c-index | Aerts 2014 |
 | :--- | :--- | :--- | :--- |
-| lung1 (n=420, e=372) | RTOG-0617 (n=460, e=279) | **0.562** | 0.69 (lung2/lung3) |
+| lung1 (n=419, e=372) | RTOG-0617, GTV-based (n=459, e=278) | **0.554** (95% CI [0.519, 0.590]) | n/a (not evaluated in Aerts 2014) |
+| lung1 (n=419, e=372) | RTOG-0617, exact-GTV subset (n=342, e=208) | **0.564** (95% CI [0.524, 0.605]) | n/a |
 
-The 0.13 gap vs Aerts' lung2/lung3 number is explained by (a) PTV-based ROI on Cetuximab (vs GTV-1 on lung1 and Aerts' validation cohorts), (b) RTOG-0617's stage-homogeneous chemoradiation cohort vs Aerts' broader stage distribution, and (c) treatment-context differences (conventional RT vs concurrent chemoradiation + cetuximab).
+Internal Cetuximab Cox 5-fold CV (top-30 features): full 0.552 ± 0.025 (CI [0.507, 0.583]); GTV-only 0.539 ± 0.062 (CI [0.493, 0.578]). Superseded PTV-based runs (n=460, e=279): transfer 0.562, internal 0.557 ± 0.028; see `radiomics_qa/rigor/cetuximab_BvsC.md`.
+
+This is an exploratory transfer of the 4-feature signature; the Lung1 row in §3.1 is an internal 5-fold CV within Lung1. Neither has a published Aerts counterpart. Context only: Aerts et al. validated their signature on their own cohorts (Lung2 CI 0.65; H&N1 and H&N2 CI 0.69; doi:10.1038/ncomms5006), none of which is used here.
 
 ---
 

@@ -89,7 +89,7 @@ qr workflow run plan.json --executor nextflow           # then run for real
 **The ready-made deployable pipelines** already wire a cohort end-to-end — the fastest
 "does my environment work" check is `cd pipelines/lung1 && ./deploy.sh` (edit the
 clinical stub first). Cohorts and default ROIs: `lung1` (NSCLC-Radiomics, GTV-1),
-`nsclc_cetuximab` (PTV), `acrin_heart` (Heart, classify), `lidc_idri` (nodule labels).
+`nsclc_cetuximab` (GTV, ITV/CTV fallback), `acrin_heart` (Heart, classify), `lidc_idri` (nodule labels).
 
 **Reproducibility harness.** To check you still hit the published AUCs (spic6 RM ≈ 0.816,
 radiomics+spic PM ≈ 0.868, LUNGx ext ≈ 0.756), follow the canonical protocol in

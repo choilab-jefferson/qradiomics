@@ -12,12 +12,8 @@ import pytest
 
 from qradiomics.io import pacs
 from qradiomics.io.pacs.config import _expand_env, load_profile, load_profiles
-from qradiomics.io.pacs.dicomweb import (
-    DICOMwebBackend,
-    _simplify_dicom_json,
-)
+from qradiomics.io.pacs.dicomweb import DICOMwebBackend, _simplify_dicom_json
 from qradiomics.io.pacs.orthanc import OrthancBackend
-
 
 # ---------------------------------------------------------------------------- config
 

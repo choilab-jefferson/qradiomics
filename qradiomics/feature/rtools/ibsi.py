@@ -32,8 +32,13 @@ AGGREGATIONS = ("2D_avg", "2D_comb", "2_5D_avg", "2_5D_comb", "3D_avg", "3D_comb
 # ---------------------------------------------------------------------------
 # discretisation
 # ---------------------------------------------------------------------------
-def discretise(values: np.ndarray, *, bin_width: Optional[float] = None, bin_min: Optional[float] = None,
-               bin_number: Optional[int] = None):
+def discretise(
+    values: np.ndarray,
+    *,
+    bin_width: Optional[float] = None,
+    bin_min: Optional[float] = None,
+    bin_number: Optional[int] = None,
+):
     """IBSI fixed bin size / fixed bin number discretisation (levels >= 1).
 
     Returns ``(levels, n_levels)``."""
@@ -58,15 +63,15 @@ def statistics(x: np.ndarray) -> dict:
     x = np.asarray(x, dtype=np.float64)
     mu = x.mean()
     d = x - mu
-    m2 = np.mean(d ** 2)
+    m2 = np.mean(d**2)
     p10, p25, p75, p90 = np.percentile(x, [10, 25, 75, 90])
     sel = x[(x >= p10) & (x <= p90)]
     med = float(np.median(x))
     return {
         "stat_mean": mu,
         "stat_var": m2,
-        "stat_skew": np.mean(d ** 3) / m2 ** 1.5 if m2 > 0 else 0.0,
-        "stat_kurt": np.mean(d ** 4) / m2 ** 2 - 3.0 if m2 > 0 else 0.0,
+        "stat_skew": np.mean(d**3) / m2**1.5 if m2 > 0 else 0.0,
+        "stat_kurt": np.mean(d**4) / m2**2 - 3.0 if m2 > 0 else 0.0,
         "stat_median": med,
         "stat_min": x.min(),
         "stat_p10": p10,
@@ -79,8 +84,8 @@ def statistics(x: np.ndarray) -> dict:
         "stat_medad": np.mean(np.abs(x - med)),
         "stat_cov": math.sqrt(m2) / mu if mu != 0 else float("nan"),
         "stat_qcod": (p75 - p25) / (p75 + p25) if (p75 + p25) != 0 else float("nan"),
-        "stat_energy": np.sum(x ** 2),
-        "stat_rms": math.sqrt(np.mean(x ** 2)),
+        "stat_energy": np.sum(x**2),
+        "stat_rms": math.sqrt(np.mean(x**2)),
     }
 
 
@@ -92,13 +97,15 @@ def morphology_voxel(mask: np.ndarray, spacing_xyz) -> dict:
     if n < 2:
         return out
     lam = np.sort(np.linalg.eigvalsh(np.cov(pts.T)))[::-1]
-    out.update({
-        "morph_pca_maj_axis": 4 * math.sqrt(lam[0]),
-        "morph_pca_min_axis": 4 * math.sqrt(lam[1]),
-        "morph_pca_least_axis": 4 * math.sqrt(max(lam[2], 0.0)),
-        "morph_pca_elongation": math.sqrt(lam[1] / lam[0]),
-        "morph_pca_flatness": math.sqrt(max(lam[2], 0.0) / lam[0]),
-    })
+    out.update(
+        {
+            "morph_pca_maj_axis": 4 * math.sqrt(lam[0]),
+            "morph_pca_min_axis": 4 * math.sqrt(lam[1]),
+            "morph_pca_least_axis": 4 * math.sqrt(max(lam[2], 0.0)),
+            "morph_pca_elongation": math.sqrt(lam[1] / lam[0]),
+            "morph_pca_flatness": math.sqrt(max(lam[2], 0.0) / lam[0]),
+        }
+    )
     return out
 
 
@@ -198,14 +205,16 @@ def cm_features(m: np.ndarray) -> dict:
         "dissimilarity": float(np.sum(k * p)),
         "inv_diff": float(np.sum(p / (1 + k))),
         "inv_diff_norm": float(np.sum(p / (1 + k / ng))),
-        "inv_diff_mom": float(np.sum(p / (1 + k ** 2))),
+        "inv_diff_mom": float(np.sum(p / (1 + k**2))),
         "inv_diff_mom_norm": float(np.sum(p / (1 + (k / ng) ** 2))),
         "inv_var": inv_var,
-        "corr": (float(np.sum(i * j * p)) - mui * muj) / (sdi * sdj) if sdi * sdj > 0 else float("nan"),
+        "corr": (float(np.sum(i * j * p)) - mui * muj) / (sdi * sdj)
+        if sdi * sdj > 0
+        else float("nan"),
         "auto_corr": float(np.sum(i * j * p)),
-        "clust_tend": float(np.sum(cl ** 2 * p)),
-        "clust_shade": float(np.sum(cl ** 3 * p)),
-        "clust_prom": float(np.sum(cl ** 4 * p)),
+        "clust_tend": float(np.sum(cl**2 * p)),
+        "clust_shade": float(np.sum(cl**3 * p)),
+        "clust_prom": float(np.sum(cl**4 * p)),
         "info_corr1": (hxy - hxy1) / max(hx, hy) if max(hx, hy) > 0 else float("nan"),
         "info_corr2": math.sqrt(max(0.0, 1 - math.exp(-2 * (hxy2 - hxy)))),
     }
@@ -253,18 +262,18 @@ def rlm_features(r: np.ndarray, n_voxels: float) -> dict:
     mu_i = float(np.sum(i * p))
     mu_j = float(np.sum(j * p))
     return {
-        "sre": float(np.sum(r / j ** 2) / ns),
-        "lre": float(np.sum(r * j ** 2) / ns),
-        "lgre": float(np.sum(r / i ** 2) / ns),
-        "hgre": float(np.sum(r * i ** 2) / ns),
-        "srlge": float(np.sum(r / (i ** 2 * j ** 2)) / ns),
-        "srhge": float(np.sum(r * i ** 2 / j ** 2) / ns),
-        "lrlge": float(np.sum(r * j ** 2 / i ** 2) / ns),
-        "lrhge": float(np.sum(r * i ** 2 * j ** 2) / ns),
-        "glnu": float(np.sum(ri ** 2) / ns),
-        "glnu_norm": float(np.sum(ri ** 2) / ns ** 2),
-        "rlnu": float(np.sum(rj ** 2) / ns),
-        "rlnu_norm": float(np.sum(rj ** 2) / ns ** 2),
+        "sre": float(np.sum(r / j**2) / ns),
+        "lre": float(np.sum(r * j**2) / ns),
+        "lgre": float(np.sum(r / i**2) / ns),
+        "hgre": float(np.sum(r * i**2) / ns),
+        "srlge": float(np.sum(r / (i**2 * j**2)) / ns),
+        "srhge": float(np.sum(r * i**2 / j**2) / ns),
+        "lrlge": float(np.sum(r * j**2 / i**2) / ns),
+        "lrhge": float(np.sum(r * i**2 * j**2) / ns),
+        "glnu": float(np.sum(ri**2) / ns),
+        "glnu_norm": float(np.sum(ri**2) / ns**2),
+        "rlnu": float(np.sum(rj**2) / ns),
+        "rlnu_norm": float(np.sum(rj**2) / ns**2),
         "r_perc": float(ns / n_voxels),
         "gl_var": float(np.sum((i - mu_i) ** 2 * p)),
         "rl_var": float(np.sum((j - mu_j) ** 2 * p)),
@@ -285,15 +294,28 @@ def _aggregate(prefix, stack2d, stack3d, fn, nvox2d, nvox3d):
     out = {}
     Z, ND = stack2d.shape[:2]
     res = {
-        "2D_avg": _mean_dicts([fn(stack2d[z, d], nvox2d[z]) for z in range(Z) for d in range(ND)
-                               if stack2d[z, d].sum() > 0]),
-        "2D_comb": _mean_dicts([fn(stack2d[z].sum(axis=0), nvox2d[z] * ND) for z in range(Z)
-                                if stack2d[z].sum() > 0]),
-        "2_5D_avg": _mean_dicts([fn(stack2d[:, d].sum(axis=0), nvox3d) for d in range(ND)
-                                 if stack2d[:, d].sum() > 0]),
+        "2D_avg": _mean_dicts(
+            [
+                fn(stack2d[z, d], nvox2d[z])
+                for z in range(Z)
+                for d in range(ND)
+                if stack2d[z, d].sum() > 0
+            ]
+        ),
+        "2D_comb": _mean_dicts(
+            [fn(stack2d[z].sum(axis=0), nvox2d[z] * ND) for z in range(Z) if stack2d[z].sum() > 0]
+        ),
+        "2_5D_avg": _mean_dicts(
+            [fn(stack2d[:, d].sum(axis=0), nvox3d) for d in range(ND) if stack2d[:, d].sum() > 0]
+        ),
         "2_5D_comb": fn(stack2d.sum(axis=(0, 1)), nvox3d * ND),
-        "3D_avg": _mean_dicts([fn(stack3d[:, d].sum(axis=0), nvox3d) for d in range(stack3d.shape[1])
-                               if stack3d[:, d].sum() > 0]),
+        "3D_avg": _mean_dicts(
+            [
+                fn(stack3d[:, d].sum(axis=0), nvox3d)
+                for d in range(stack3d.shape[1])
+                if stack3d[:, d].sum() > 0
+            ]
+        ),
         "3D_comb": fn(stack3d.sum(axis=(0, 1)), nvox3d * stack3d.shape[1]),
     }
     for agg, feats in res.items():
@@ -302,9 +324,16 @@ def _aggregate(prefix, stack2d, stack3d, fn, nvox2d, nvox3d):
     return out
 
 
-def extract_ibsi_arrays(image_zyx: np.ndarray, mask_zyx: np.ndarray, spacing_xyz, *,
-                        bin_width: Optional[float] = None, bin_min: Optional[float] = None,
-                        bin_number: Optional[int] = None, families: str = "isgcr") -> dict:
+def extract_ibsi_arrays(
+    image_zyx: np.ndarray,
+    mask_zyx: np.ndarray,
+    spacing_xyz,
+    *,
+    bin_width: Optional[float] = None,
+    bin_min: Optional[float] = None,
+    bin_number: Optional[int] = None,
+    families: str = "isgcr",
+) -> dict:
     """IBSI-1 features from numpy arrays (``(z, y, x)`` order)."""
     img = np.asarray(image_zyx, dtype=np.float64)
     mask = np.asarray(mask_zyx).astype(bool)
@@ -331,7 +360,9 @@ def extract_ibsi_arrays(image_zyx: np.ndarray, mask_zyx: np.ndarray, spacing_xyz
     return {k: float(v) for k, v in out.items()}
 
 
-def extract_ibsi(image_path: Union[str, Path], mask_path: Union[str, Path], *, label: int = 1, **kw) -> dict:
+def extract_ibsi(
+    image_path: Union[str, Path], mask_path: Union[str, Path], *, label: int = 1, **kw
+) -> dict:
     """IBSI-1 features from image/mask files (mask voxels ``== label``)."""
     import SimpleITK as sitk
 

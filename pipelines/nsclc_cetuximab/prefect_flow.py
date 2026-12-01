@@ -17,7 +17,7 @@ PARAMS = {
     "collection": "NSCLC-Cetuximab",
     "modalities": "CT,RTSTRUCT",
     "max_series": 0,
-    "roi": "GTV-1",
+    "roi": "GTV|ITV|CTV",
     "pattern": "nsclc-survival",
     "task": "survival",
     "outcome": "OS_event",

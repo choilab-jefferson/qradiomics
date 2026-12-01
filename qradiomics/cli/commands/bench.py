@@ -477,10 +477,7 @@ def _fit_and_score_external(
                 stacklevel=2,
             )
         else:
-            from qradiomics.analytics.classification_calibration import (
-                oof_proba,
-                youden_threshold,
-            )
+            from qradiomics.analytics.classification_calibration import oof_proba, youden_threshold
 
             n_splits = min(inner_cv, 10, minority_count)
             # Clone `estimator` (not the raw `pipe` template) so the OOF

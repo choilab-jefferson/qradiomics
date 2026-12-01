@@ -163,7 +163,9 @@ def extract(manifest, only, pattern, output, jobs, bin_width, engine, cases):
         raise SystemExit(1)
 
     if "pyradiomics" in engines and not pyradiomics_available():
-        click.echo(f"Engine 'pyradiomics' requested but unavailable. {PYRADIOMICS_INSTALL_HINT}", err=True)
+        click.echo(
+            f"Engine 'pyradiomics' requested but unavailable. {PYRADIOMICS_INSTALL_HINT}", err=True
+        )
         raise SystemExit(1)
 
     if "rtools" in engines:

@@ -7,7 +7,7 @@ directly in ``qradiomics.classification.registry`` — none of them live in
 builder raises a helpful ``ImportError`` (with an install hint) if its
 backing package is not installed.
 """
-from qradiomics.classification.registry import MODEL_REGISTRY, build_model
 from qradiomics.classification.benchmark import BenchmarkResult, cross_val_benchmark
+from qradiomics.classification.registry import MODEL_REGISTRY, build_model
 
 __all__ = ["MODEL_REGISTRY", "build_model", "BenchmarkResult", "cross_val_benchmark"]

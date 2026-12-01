@@ -12,8 +12,13 @@ from pathlib import Path
 
 import numpy as np
 
-FAMILY_START = [("i", "Minimum"), ("g", "Volume"), ("s", "CenterOfGravity"),
-                ("c", "MeanOfEnergy"), ("r", "MeanOfShortRunEmphasis")]
+FAMILY_START = [
+    ("i", "Minimum"),
+    ("g", "Volume"),
+    ("s", "CenterOfGravity"),
+    ("c", "MeanOfEnergy"),
+    ("r", "MeanOfShortRunEmphasis"),
+]
 _SKIP = ("Axes", "Eigenvectors", "RotationMatrix")  # sign-ambiguous matrices
 
 
@@ -30,7 +35,11 @@ def tagged_values(text: str):
             fam = "2"
         else:
             for f, first in FAMILY_START:
-                if k == first and fam != f and (fam is None or "2igscr".index(f) > "2igscr".index(fam)):
+                if (
+                    k == first
+                    and fam != f
+                    and (fam is None or "2igscr".index(f) > "2igscr".index(fam))
+                ):
                     fam = f
         if any(s in k for s in _SKIP):
             continue

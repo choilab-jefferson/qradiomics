@@ -9,14 +9,26 @@ import numpy as np
 from ._itk import Axis, Geom, euclidean, fmt
 
 GLCM_NAMES = [
-    "Energy", "Entropy", "Correlation", "InverseDifferenceMoment",
-    "Inertia", "ClusterShade", "ClusterProminence", "HaralickCorrelation",
+    "Energy",
+    "Entropy",
+    "Correlation",
+    "InverseDifferenceMoment",
+    "Inertia",
+    "ClusterShade",
+    "ClusterProminence",
+    "HaralickCorrelation",
 ]
 GLRLM_NAMES = [
-    "ShortRunEmphasis", "LongRunEmphasis", "GreyLevelNonuniformity",
-    "RunLengthNonuniformity", "LowGreyLevelRunEmphasis", "HighGreyLevelRunEmphasis",
-    "ShortRunLowGreyLevelEmphasis", "ShortRunHighGreyLevelEmphasis",
-    "LongRunLowGreyLevelEmphasis", "LongRunHighGreyLevelEmphasis",
+    "ShortRunEmphasis",
+    "LongRunEmphasis",
+    "GreyLevelNonuniformity",
+    "RunLengthNonuniformity",
+    "LowGreyLevelRunEmphasis",
+    "HighGreyLevelRunEmphasis",
+    "ShortRunLowGreyLevelEmphasis",
+    "ShortRunHighGreyLevelEmphasis",
+    "LongRunLowGreyLevelEmphasis",
+    "LongRunHighGreyLevelEmphasis",
 ]
 
 
@@ -24,9 +36,9 @@ def itk_offsets(dim: int = 3):
     """The 13 (3D) / 4 (2D) "previous" neighbours of a radius-1
     ``Neighborhood`` in ITK (x, y, z) order."""
     out = []
-    n = 3 ** dim
+    n = 3**dim
     for d in range(n // 2):
-        out.append(tuple((d // 3 ** k) % 3 - 1 for k in range(dim)))
+        out.append(tuple((d // 3**k) % 3 - 1 for k in range(dim)))
     return out
 
 
@@ -107,8 +119,8 @@ def haralick_features(h: np.ndarray) -> np.ndarray:
     idm = float(acc(f / (1.0 + d * d))[-1])
     inertia = float(acc((d * d) * f)[-1])
     cs_base = (i0 - pixel_mean) + (i1 - pixel_mean)
-    shade = float(acc(cs_base ** 3 * f)[-1])
-    prom = float(acc(cs_base ** 4 * f)[-1])
+    shade = float(acc(cs_base**3 * f)[-1])
+    prom = float(acc(cs_base**4 * f)[-1])
     har = float(acc((i0 * i1) * f)[-1])
     har = (har - mm * mm) / md if md != 0 else float("nan")
     return np.array([energy, entropy, corr, idm, inertia, shade, prom, har])
@@ -118,10 +130,13 @@ def glcm(img, mask, vmin: float, vmax: float, nbins: int):
     """``CalcGlcmFeatures``: (pairs) MeanOf*/StandardDeviationOf*."""
     upper = float(np.float32(vmax) + np.float32(1))
     axis = Axis(nbins, vmin, upper, clip=True)
-    feats = np.array([haralick_features(glcm_matrix(img, mask, o, axis)) for o in itk_offsets(img.ndim)])
+    feats = np.array(
+        [haralick_features(glcm_matrix(img, mask, o, axis)) for o in itk_offsets(img.ndim)]
+    )
     mean, sd = knuth_mean_sd(feats)
-    return ([("MeanOf" + n, fmt(v), "= ") for n, v in zip(GLCM_NAMES, mean)]
-            + [("StandardDeviationOf" + n, fmt(v), "= ") for n, v in zip(GLCM_NAMES, sd)])
+    return [("MeanOf" + n, fmt(v), "= ") for n, v in zip(GLCM_NAMES, mean)] + [
+        ("StandardDeviationOf" + n, fmt(v), "= ") for n, v in zip(GLCM_NAMES, sd)
+    ]
 
 
 # ---------------------------------------------------------------------------
@@ -157,8 +172,17 @@ def _lines(shape, off_np):
     return pos, inb
 
 
-def glrlm_matrix(img, mask, offset_itk, geom: Geom, gaxis: Axis, daxis: Axis,
-                 vmin: float, vmax: float, dmax: float):
+def glrlm_matrix(
+    img,
+    mask,
+    offset_itk,
+    geom: Geom,
+    gaxis: Axis,
+    daxis: Axis,
+    vmin: float,
+    vmax: float,
+    dmax: float,
+):
     off_np = normalize_offset(offset_itk)[::-1]
     pos, inb = _lines(img.shape, off_np)
     flat = tuple(pos[..., k] for k in range(img.ndim))
@@ -236,24 +260,39 @@ def runlength_features(h: np.ndarray) -> np.ndarray:
     rv = np.zeros(nb1)
     np.add.at(gv, i0, f)
     np.add.at(rv, i1, f)
-    out = np.array([
-        s(f / j2), s(f * j2), float(np.dot(gv, gv)), float(np.dot(rv, rv)),
-        s(f / i2), s(f * i2), s(f / (i2 * j2)), s(f * i2 / j2), s(f * j2 / i2), s(f * i2 * j2),
-    ])
+    out = np.array(
+        [
+            s(f / j2),
+            s(f * j2),
+            float(np.dot(gv, gv)),
+            float(np.dot(rv, rv)),
+            s(f / i2),
+            s(f * i2),
+            s(f / (i2 * j2)),
+            s(f * i2 / j2),
+            s(f * j2 / i2),
+            s(f * i2 * j2),
+        ]
+    )
     with np.errstate(divide="ignore", invalid="ignore"):
         return out / total
 
 
 def glrlm(img, mask, geom: Geom, vmin: float, vmax: float, dist_max: float, nbins: int):
     """``CalcGlrmFeatures`` (ITK 5.1 run-length filter, physical run length)."""
-    gmax = float(np.float32((np.float32(vmax) - np.float32(vmin)) * np.float32(2) + np.float32(vmin)))
+    gmax = float(
+        np.float32((np.float32(vmax) - np.float32(vmin)) * np.float32(2) + np.float32(vmin))
+    )
     dmax = dist_max * 2 / 3
     gaxis = Axis(nbins, vmin, gmax, clip=True)
     daxis = Axis(nbins, 0.0, dmax, clip=True)
-    feats = np.array([
-        runlength_features(glrlm_matrix(img, mask, o, geom, gaxis, daxis, vmin, gmax, dmax))
-        for o in itk_offsets(img.ndim)
-    ])
+    feats = np.array(
+        [
+            runlength_features(glrlm_matrix(img, mask, o, geom, gaxis, daxis, vmin, gmax, dmax))
+            for o in itk_offsets(img.ndim)
+        ]
+    )
     mean, sd = knuth_mean_sd(feats)
-    return ([("MeanOf" + n, fmt(v), "= ") for n, v in zip(GLRLM_NAMES, mean)]
-            + [("StandardDeviationOf" + n, fmt(v), "= ") for n, v in zip(GLRLM_NAMES, sd)])
+    return [("MeanOf" + n, fmt(v), "= ") for n, v in zip(GLRLM_NAMES, mean)] + [
+        ("StandardDeviationOf" + n, fmt(v), "= ") for n, v in zip(GLRLM_NAMES, sd)
+    ]

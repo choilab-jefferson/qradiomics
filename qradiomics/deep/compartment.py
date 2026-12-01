@@ -18,12 +18,7 @@ from typing import Dict, Mapping, Optional, Sequence, Tuple, Union
 import numpy as np
 from scipy.ndimage import binary_erosion
 
-from .pooling import (
-    _ensure_torch,
-    aggregate_feature_map,
-    centroid_sample_stage,
-    soft_pool_stage,
-)
+from .pooling import _ensure_torch, aggregate_feature_map, centroid_sample_stage, soft_pool_stage
 
 try:
     import torch

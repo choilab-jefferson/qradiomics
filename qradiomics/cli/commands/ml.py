@@ -32,13 +32,7 @@ import click
 import numpy as np
 import pandas as pd
 
-from qradiomics.cli._tracking import (
-    log_artifact,
-    log_dict,
-    log_metrics,
-    log_params,
-    mlflow_run,
-)
+from qradiomics.cli._tracking import log_artifact, log_dict, log_metrics, log_params, mlflow_run
 from qradiomics.cli.commands.bench import _shared_benchmark_options
 
 # lifelines emits a multi-kilobyte ConvergenceWarning per fold listing every

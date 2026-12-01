@@ -5,11 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from qradiomics.verification import (
-    FeatureExtractor,
-    compare_feature_dicts,
-    run_ab_sweep,
-)
+from qradiomics.verification import FeatureExtractor, compare_feature_dicts, run_ab_sweep
 
 
 class TestCompareFeatureDicts:
@@ -86,7 +82,8 @@ def test_run_ab_sweep_self_pair_is_zero_diff(tmp_path):
     manifest.write_text(
         "patient_id,image_path,mask_path\n"
         + "\n".join(
-            f"{pid},{_PARITY_ROOT}/{pid}/{img},{_PARITY_ROOT}/{pid}/{msk}" for pid, img, msk in cases
+            f"{pid},{_PARITY_ROOT}/{pid}/{img},{_PARITY_ROOT}/{pid}/{msk}"
+            for pid, img, msk in cases
         )
         + "\n"
     )

@@ -10,7 +10,7 @@
     "modalities": "CT,RTSTRUCT",
     "max_series": 0,
     "case_manifest": "{outdir}/dicom_manifest.csv",
-    "roi": "GTV-1",
+    "roi": "GTV|ITV|CTV",
     "pattern": "nsclc-survival",
     "task": "survival",
     "outcome": "OS_event",

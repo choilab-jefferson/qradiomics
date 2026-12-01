@@ -13,13 +13,12 @@ from qradiomics.shape import (  # type: ignore[import-not-found]
     AHSNConfig,
     SNoHConfig,
     ahsn,
-    snoh,
     dot_value,
     make_scales,
+    snoh,
     surface_elements,
 )
-from qradiomics.shape.phantoms import sphere, cylinder, plane, saddle  # type: ignore
-
+from qradiomics.shape.phantoms import cylinder, plane, saddle, sphere  # type: ignore
 
 # ---- AHSN (2014) ----------------------------------------------------------
 

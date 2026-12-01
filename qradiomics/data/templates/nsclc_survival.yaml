@@ -7,7 +7,7 @@ name: "NSCLC CT Survival Radiomics"
 version: "1.0"
 description: |
   Radiomics workflow for NSCLC CT data targeting overall survival prediction.
-  Uses GTV segmentation from RTSTRUCT. Supports cross-dataset validation
+  Uses GTV segmentation from RTSTRUCT (ITV/CTV substitute when no GTV; PTV never). Supports cross-dataset validation
   (train on NSCLC-Radiomics, validate on NSCLC-Cetuximab).
   Based on JeffLungRadiomics proven settings (LoG, Wavelet coif1, 1mm resampling).
 

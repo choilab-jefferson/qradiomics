@@ -6,8 +6,8 @@ import tempfile
 from pathlib import Path
 
 import pydicom
-from pydicom.errors import InvalidDicomError
 import pytest
+from pydicom.errors import InvalidDicomError
 
 from qradiomics.io.dicom import fix_dicom_preamble
 

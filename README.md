@@ -2,7 +2,8 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/downloads/)
-[![Version](https://img.shields.io/badge/version-0.9.9-orange.svg)](https://github.com/choilab-jefferson/qradiomics/releases)
+[![PyPI version](https://img.shields.io/pypi/v/qradiomics.svg)](https://pypi.org/project/qradiomics/)
+[![PyPI downloads](https://img.shields.io/pypi/dm/qradiomics.svg)](https://pypi.org/project/qradiomics/)
 
 ## Quick start in Colab
 

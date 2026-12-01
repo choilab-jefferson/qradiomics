@@ -18,7 +18,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 import numpy as np
-from scipy.ndimage import binary_fill_holes, label as cc_label
+from scipy.ndimage import binary_fill_holes
+from scipy.ndimage import label as cc_label
 from scipy.sparse import coo_matrix, csr_matrix, diags
 from scipy.sparse.linalg import eigsh
 from skimage.measure import marching_cubes
@@ -27,8 +28,9 @@ from skimage.measure import marching_cubes
 @dataclass(frozen=True)
 class Mesh:
     """Triangular surface mesh."""
-    vertices: np.ndarray   # (V, 3) float32
-    faces: np.ndarray      # (F, 3) int32 — vertex indices
+
+    vertices: np.ndarray  # (V, 3) float32
+    faces: np.ndarray  # (F, 3) int32 — vertex indices
 
     @property
     def n_vertices(self) -> int:
@@ -117,6 +119,7 @@ def voxel_to_mesh(
 
 # ---- Basic geometric quantities -------------------------------------------
 
+
 def face_areas(mesh: Mesh) -> np.ndarray:
     """(F,) triangle area."""
     v0 = mesh.vertices[mesh.faces[:, 0]]
@@ -185,10 +188,11 @@ def mesh_roundness(mesh: Mesh) -> float:
     if area <= 1e-12 or vol <= 1e-12:
         return 0.0
     esr = ((3.0 / (4.0 * np.pi)) ** (1.0 / 3.0)) * (vol ** (1.0 / 3.0))
-    return float(min((4.0 * np.pi * (esr ** 2)) / area, 1.0))
+    return float(min((4.0 * np.pi * (esr**2)) / area, 1.0))
 
 
 # ---- Cotangent Laplacian & Laplace-Beltrami Eigen-Bipartition -------------
+
 
 def cotangent_laplacian(mesh: Mesh, clamp_min: float | None = None) -> csr_matrix:
     """Discrete cotangent-weighted Laplace-Beltrami operator (V × V sparse).
@@ -256,6 +260,7 @@ def laplace_beltrami_bipartition(mesh: Mesh) -> tuple[np.ndarray, np.ndarray]:
 
 
 # ---- Vertex 1-ring neighbors ---------------------------------------------
+
 
 def vertex_adjacency(mesh: Mesh) -> list[list[int]]:
     """Return per-vertex list of neighbor vertex indices."""

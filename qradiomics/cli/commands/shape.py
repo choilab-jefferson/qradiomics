@@ -23,8 +23,8 @@ import click
 def _shape_one(args):
     pid, image_path, mask_path, do_ahsn, do_spic = args
     try:
-        import SimpleITK as sitk
         import numpy as np
+        import SimpleITK as sitk
 
         result = {"patient_id": pid}
 
@@ -42,7 +42,7 @@ def _shape_one(args):
         mask_c = mask[z0 : z1 + 4, y0 : y1 + 4, x0 : x1 + 4]
 
         if do_ahsn:
-            from qradiomics.shape import ahsn, AHSNConfig
+            from qradiomics.shape import AHSNConfig, ahsn
 
             desc = ahsn(ct_c, mask=mask_c > 0, cfg=AHSNConfig())
             for i, v in enumerate(desc):

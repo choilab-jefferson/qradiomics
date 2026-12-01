@@ -27,7 +27,6 @@ import SimpleITK as sitk
 
 from .parse_xml import LIDCNodule, parse_lidc_xml
 
-
 # ─── DICOM walk ─────────────────────────────────────────────────────────────
 
 

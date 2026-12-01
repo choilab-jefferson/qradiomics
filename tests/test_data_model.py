@@ -14,11 +14,11 @@ from pathlib import Path
 import pytest
 
 from qradiomics.data_model import (
+    ROI,
     Cohort,
     ImageSeries,
     Modality,
     Patient,
-    ROI,
     RTStructureSet,
     Study,
     StudyType,

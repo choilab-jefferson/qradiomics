@@ -18,7 +18,6 @@ import pytest
 
 from qradiomics.atomic import extract_features, load_image_and_mask
 
-
 GOLDEN = Path(__file__).parent / "fixtures" / "parity_case_features_golden.json"
 TOL_ABS = 1e-9
 TOL_REL = 1e-9
@@ -32,8 +31,13 @@ def golden():
 
 
 @pytest.mark.skipif(
-    not (os.environ.get("QR_PARITY_CASE")
-         and (Path(os.environ.get("QR_PARITY_CASES_DIR", "/nonexistent")) / os.environ["QR_PARITY_CASE"]).exists()),
+    not (
+        os.environ.get("QR_PARITY_CASE")
+        and (
+            Path(os.environ.get("QR_PARITY_CASES_DIR", "/nonexistent"))
+            / os.environ["QR_PARITY_CASE"]
+        ).exists()
+    ),
     reason="QR_PARITY_CASES_DIR / QR_PARITY_CASE unset or absent — parity check skipped",
 )
 class TestJLRParityGolden:

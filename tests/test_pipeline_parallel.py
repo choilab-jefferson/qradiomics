@@ -14,7 +14,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from pipelines.common.parallel import run_parallel_rows  # noqa: E402
 
-
 # Worker functions must be importable (picklable) at module scope for
 # ProcessPoolExecutor.
 

@@ -18,7 +18,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from .hessian import surface_elements, SurfaceElements
+from .hessian import SurfaceElements, surface_elements
 
 
 @dataclass(frozen=True)

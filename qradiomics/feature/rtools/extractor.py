@@ -122,8 +122,9 @@ def _emit(lines, pairs, prefix=""):
         lines.append(f"{prefix}{name}{sep}{value}")
 
 
-def feature_text_from_images(image, label_img, *, label: int = 1,
-                             feature_select: str = "2isgcr", number_of_bins: int = 64) -> str:
+def feature_text_from_images(
+    image, label_img, *, label: int = 1, feature_select: str = "2isgcr", number_of_bins: int = 64
+) -> str:
     """Return the exact text ``FeatureExtraction`` writes (SimpleITK inputs)."""
     sel = set(feature_select)
     want_i = bool(sel & {"i", "c", "r"})
@@ -164,22 +165,48 @@ def default_binary_path() -> Path:
     return Path.home() / "gitRepos/radiomics-tools/bin/FeatureExtraction"
 
 
-def feature_text_cxx(image_path: PathLike, mask_path: PathLike, *, label: int = 1,
-                     feature_select: str = "2isgcr", number_of_bins: int = 64,
-                     binary: PathLike | None = None, timeout: float = 600) -> str:
+def feature_text_cxx(
+    image_path: PathLike,
+    mask_path: PathLike,
+    *,
+    label: int = 1,
+    feature_select: str = "2isgcr",
+    number_of_bins: int = 64,
+    binary: PathLike | None = None,
+    timeout: float = 600,
+) -> str:
     """Run the legacy C++ binary (parity reference only)."""
     binary = Path(binary) if binary else default_binary_path()
     with tempfile.TemporaryDirectory() as td:
         out = Path(td) / "features.txt"
-        subprocess.run([str(binary), str(image_path), str(mask_path), str(out), str(label),
-                        feature_select, str(number_of_bins)],
-                       capture_output=True, timeout=timeout, check=True)
+        subprocess.run(
+            [
+                str(binary),
+                str(image_path),
+                str(mask_path),
+                str(out),
+                str(label),
+                feature_select,
+                str(number_of_bins),
+            ],
+            capture_output=True,
+            timeout=timeout,
+            check=True,
+        )
         return out.read_text()
 
 
-def extract_features(image_path: PathLike, mask_path: PathLike, *, label: int = 1,
-                     feature_select: str = "2isgcr", number_of_bins: int = 64,
-                     backend: str = "python", ibsi: bool = False, **ibsi_kw) -> dict[str, float]:
+def extract_features(
+    image_path: PathLike,
+    mask_path: PathLike,
+    *,
+    label: int = 1,
+    feature_select: str = "2isgcr",
+    number_of_bins: int = 64,
+    backend: str = "python",
+    ibsi: bool = False,
+    **ibsi_kw,
+) -> dict[str, float]:
     """Scalar features keyed exactly like the binary's parsed output.
 
     ``backend="python"`` (default) is the native port; ``backend="cxx"`` shells

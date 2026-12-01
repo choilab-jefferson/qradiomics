@@ -17,7 +17,14 @@ def _glob_suffix(glob_pattern: str) -> str:
     return glob_pattern.rsplit("*", 1)[-1] if "*" in glob_pattern else glob_pattern
 
 
-def _resolve_roi(roi_names, roi=None, candidates=None):
+_TIER_TOKENS = {
+    "gtv": ("gtv", "gtv_variant", "gtv_numbered", "gtv_4d"),
+    "itv": ("itv",),
+    "ctv": ("ctv",),
+}
+
+
+def _resolve_roi(roi_names, roi=None, candidates=None, volume=None):
     """Pick the ROI to rasterise. Returns (name, how).
 
     - ``candidates`` (ordered): the first candidate present in the structure set
@@ -26,7 +33,30 @@ def _resolve_roi(roi_names, roi=None, candidates=None):
       arbitrary (first / last) ROI.
     - else ``roi``: exact, else case-insensitive; absent -> ValueError.
     - else (legacy): the first ROI, ``how == "default-first"`` (caller warns).
+
+    ``volume(name)`` (voxel count of the rasterised ROI) lets the 'GTV|ITV|CTV' mode
+    pick the smaller of ITV and MIP GTV.
+
+    A PTV is never a valid target: requesting a PTV name (``--roi`` or a
+    candidate), or the ``default-first`` fallback landing on one, raises ValueError.
     """
+    asked = list(candidates or []) + ([roi] if roi else [])
+    bad = [a for a in asked if "ptv" in a.lower()]
+    if bad:
+        raise ValueError(f"PTV ROIs are refused as target ({bad}); use GTV, else ITV/CTV")
+    tokens = [c.lower() for c in (candidates or [])]
+    if tokens and all(t in _TIER_TOKENS for t in tokens):
+        # generic target-class list ('GTV|ITV|CTV'): the same rule as roi_select
+        # (GTV, variants, lowest-numbered GTV, 4D GTV50/exhale, ITV incl. MIP GTV, CTV).
+        from qradiomics.io.roi_select import contour_name, select_target_roi
+
+        prio = tuple(t2 for t in tokens for t2 in _TIER_TOKENS[t])
+        sel = select_target_roi(roi_names, priority=prio, volume=volume)
+        if sel is None:
+            raise ValueError(
+                f"none of the ROI candidates {list(candidates)} is in {list(roi_names)}"
+            )
+        return contour_name(sel[0]), "candidate-tier"
     if candidates:
         for cand in candidates:
             if cand in roi_names:
@@ -36,6 +66,8 @@ def _resolve_roi(roi_names, roi=None, candidates=None):
                 return ci, "candidate-ci"
         raise ValueError(f"none of the ROI candidates {list(candidates)} is in {list(roi_names)}")
     if roi is None:
+        if "ptv" in roi_names[0].lower():
+            raise ValueError(f"first ROI '{roi_names[0]}' is a PTV; pass --roi/--roi-candidates")
         return roi_names[0], "default-first"
     if roi in roi_names:
         return roi, "exact"
@@ -202,7 +234,7 @@ def dicom_series(input_dir, output, modality, raw_output, suv_type, strict_suv):
 @click.option(
     "--roi-candidates",
     default=None,
-    help="'|'-separated ROI names tried in order, e.g. 'Heart|heart|HEART'; the first"
+    help="'|'-separated ROI names tried in order, e.g. 'Heart|heart|HEART' or 'GTV|ITV|CTV'; the first"
     " one present is used and the command FAILS if none is (no fallback to another ROI).",
 )
 @click.option(
@@ -281,7 +313,9 @@ def rtstruct_to_nrrd(dicom_dir, rtstruct, roi, roi_candidates, roi_record, outpu
         click.echo("--roi and --roi-candidates are mutually exclusive", err=True)
         raise SystemExit(1)
     try:
-        target_roi, how = _resolve_roi(roi_names, roi, cands)
+        target_roi, how = _resolve_roi(
+            roi_names, roi, cands, volume=lambda n: int(rt.get_roi_mask_by_name(n).sum())
+        )
     except ValueError as e:
         click.echo(str(e), err=True)
         raise SystemExit(1)
@@ -628,7 +662,13 @@ def fix_preamble(dicom_path):
     "<nrrd-dir>/<patient_id>_<modality>.nrrd and "
     "<nrrd-dir>/<patient_id>_<roi>-label.nrrd",
 )
-@click.option("--roi", default="GTV-1", show_default=True, help="RTSTRUCT ROI name to extract")
+@click.option(
+    "--roi",
+    default="GTV-1",
+    show_default=True,
+    help="RTSTRUCT ROI name to extract; 'GTV|ITV|CTV' = '|'-separated priority list "
+    "(first present wins; PTV is refused).",
+)
 @click.option(
     "--output",
     "-o",
@@ -724,6 +764,12 @@ def from_manifest_cmd(
     out_path = Path(output_manifest)
     out_path.parent.mkdir(parents=True, exist_ok=True)
 
+    roi_cands = [c.strip() for c in roi.split("|") if c.strip()]
+    if any("ptv" in c.lower() for c in roi_cands):
+        raise click.ClickException(f"PTV ROIs are refused as target ({roi_cands})")
+    roi_tag = "target" if len(roi_cands) > 1 else roi
+    roi_args = ["--roi-candidates", roi] if len(roi_cands) > 1 else ["--roi", roi]
+
     # Read rows up-front so we can dispatch them across workers + write the
     # output manifest deterministically (sorted by input order).
     rows = []
@@ -741,7 +787,7 @@ def from_manifest_cmd(
     def _convert_one(row):
         pid, modality, image_path, mask_path = row
         out_image = nrrd_root / f"{pid}_{modality}.nrrd"
-        out_mask = nrrd_root / f"{pid}_{roi}-label.nrrd"
+        out_mask = nrrd_root / f"{pid}_{roi_tag}-label.nrrd"
 
         if skip_existing and out_image.is_file() and out_mask.is_file():
             return {
@@ -779,8 +825,7 @@ def from_manifest_cmd(
                         image_path,
                         "--rtstruct",
                         mask_path,
-                        "--roi",
-                        roi,
+                        *roi_args,
                         "--output",
                         str(out_mask),
                     ],

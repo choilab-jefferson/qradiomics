@@ -4,12 +4,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from qradiomics.analytics import (
-    combat_harmonize,
-    residualize_linear,
-    feature_icc,
-    icc_filter,
-)
+from qradiomics.analytics import combat_harmonize, feature_icc, icc_filter, residualize_linear
 
 
 @pytest.fixture

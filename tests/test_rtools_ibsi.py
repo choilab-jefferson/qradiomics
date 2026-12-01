@@ -23,8 +23,9 @@ FIXTURE = Path(__file__).parent / "fixtures" / "ibsi1_digital_phantom.json"
 @pytest.fixture(scope="module")
 def rows():
     fx = json.loads(FIXTURE.read_text())
-    vals = extract_ibsi_arrays(np.array(fx["image_zyx"]), np.array(fx["mask_zyx"]), fx["spacing_xyz"],
-                               bin_width=1.0)
+    vals = extract_ibsi_arrays(
+        np.array(fx["image_zyx"]), np.array(fx["mask_zyx"]), fx["spacing_xyz"], bin_width=1.0
+    )
     return compare_reference(vals, fx["reference"])
 
 

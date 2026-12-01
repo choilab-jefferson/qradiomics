@@ -32,7 +32,6 @@ import click
 from qradiomics.io.pacs import PACSError, get_backend, load_profiles
 from qradiomics.io.pacs.orthanc import OrthancBackend
 
-
 # ---------------------------------------------------------------------------- helpers
 
 
