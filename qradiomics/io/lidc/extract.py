@@ -183,6 +183,7 @@ def convert_patient(
     Returns:
         A dict with what was written + nodule counts per reader.
     """
+    from qradiomics.atomic.io import save_image
     from qradiomics.io.dicom import load_dicom_series
 
     out_dir = Path(out_dir)
@@ -191,7 +192,7 @@ def convert_patient(
     # 1. CT volume (uses qradiomics' standard DICOM reader)
     ct = load_dicom_series(str(dicom_series_dir))
     ct_path = out_dir / f"{pid}_CT.nrrd"
-    sitk.WriteImage(ct, str(ct_path))
+    save_image(ct, ct_path)
     size = ct.GetSize()  # (cols, rows, slices) in SimpleITK
     shape3d = (size[2], size[1], size[0])  # (z, y, x) for numpy
 
@@ -231,7 +232,7 @@ def convert_patient(
                 nm_img.CopyInformation(ct)
                 safe_nid = nodule.nodule_id.replace(" ", "_").replace("/", "-")
                 nm_path = out_dir / f"{pid}_CT_Phy{reader.session_index}_{safe_nid}-label.nrrd"
-                sitk.WriteImage(nm_img, str(nm_path))
+                save_image(nm_img, nm_path)
 
             # Compute basic stats for the CSV row
             ct_arr = sitk.GetArrayFromImage(ct)  # numpy z,y,x
@@ -284,7 +285,7 @@ def convert_patient(
         msk_img = sitk.GetImageFromArray(reader_mask)
         msk_img.CopyInformation(ct)
         msk_path = out_dir / f"{pid}_CT_Phy{reader.session_index}-label.nrrd"
-        sitk.WriteImage(msk_img, str(msk_path))
+        save_image(msk_img, msk_path)
         written_masks.append(str(msk_path))
         result["readers"].append(
             {

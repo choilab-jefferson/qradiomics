@@ -6,12 +6,18 @@ import math
 import os
 from pathlib import Path
 
+import numpy as np
 import pytest
-from pydicom.dataset import Dataset
+import SimpleITK as sitk
+from pydicom.dataset import Dataset, FileMetaDataset
+from pydicom.uid import ExplicitVRLittleEndian, generate_uid
 
 from qradiomics.io.dicom.pet_suv import (
     _geometry,
     _parse_time,
+    _read_enhanced_pet_suv,
+    _slice_axis_index,
+    _slice_normal,
     _slice_z,
     compute_body_norm_factor_g,
     compute_suv_factor,
@@ -338,3 +344,236 @@ def test_ibsi_suv_full_16_clinical_validation_suite():
             roi = suv_arr[mask_arr]
             assert float(np.max(roi)) > 0.5, f"{vid} unexpected SUVmax"
             assert float(np.mean(roi)) > 0.2, f"{vid} unexpected SUVmean"
+
+
+class TestRotatedSliceAxis:
+    """Rotated acquisition planes (slice axis != z) must not yield zero spacing.
+
+    December 2026 PETFM wave: classic PT series whose ImagePositionPatient
+    varies along X with constant Z failed with ITK "Zero-valued spacing is
+    not supported" because slice ordering/spacing were derived from Z only.
+    """
+
+    PET_SOP = "1.2.840.10008.5.1.4.1.1.128"
+
+    def _write_classic_pet(self, dirpath, specs, iop, slice_thickness="4.0"):
+        """Write one classic-PT file per slice. specs = [(ipp, value), ...]."""
+        dirpath = Path(dirpath)
+        dirpath.mkdir(parents=True, exist_ok=True)
+        series_uid = generate_uid()
+        study_uid = generate_uid()
+        for i, (ipp, val) in enumerate(specs):
+            ds = Dataset()
+            fm = FileMetaDataset()
+            fm.MediaStorageSOPClassUID = self.PET_SOP
+            fm.MediaStorageSOPInstanceUID = generate_uid()
+            fm.TransferSyntaxUID = ExplicitVRLittleEndian
+            ds.file_meta = fm
+            ds.SOPClassUID = self.PET_SOP
+            ds.SOPInstanceUID = fm.MediaStorageSOPInstanceUID
+            ds.SeriesInstanceUID = series_uid
+            ds.StudyInstanceUID = study_uid
+            ds.Modality = "PT"
+            ds.ImagePositionPatient = [str(float(v)) for v in ipp]
+            ds.ImageOrientationPatient = [str(v) for v in iop]
+            ds.Rows = ds.Columns = 4
+            ds.PixelSpacing = ["3.0", "3.0"]
+            ds.SliceThickness = slice_thickness
+            ds.SamplesPerPixel = 1
+            ds.PhotometricInterpretation = "MONOCHROME2"
+            ds.BitsAllocated = ds.BitsStored = 16
+            ds.HighBit = 15
+            ds.PixelRepresentation = 0
+            ds.RescaleSlope = "1"
+            ds.RescaleIntercept = "0"
+            ds.Units = "GML"
+            ds.PatientWeight = "70"
+            ds.InstanceNumber = i + 1
+            ds.PixelData = np.full((4, 4), int(val), np.uint16).tobytes()
+            ds.is_little_endian = True
+            ds.is_implicit_VR = False
+            ds.save_as(str(dirpath / f"p{i:03d}.dcm"), enforce_file_format=True)
+
+    @staticmethod
+    def _make_enhanced_pet(frame_specs):
+        """Build synthetic Enhanced PET dataset from [(ipp, iop_or_none, val), ...]."""
+        n, rows, cols = len(frame_specs), 4, 4
+        frames = np.stack(
+            [np.full((rows, cols), int(val), dtype=np.uint16) for _, _, val in frame_specs],
+            axis=0,
+        )
+        ds = Dataset()
+        ds.file_meta = FileMetaDataset()
+        ds.file_meta.TransferSyntaxUID = ExplicitVRLittleEndian
+        ds.file_meta.MediaStorageSOPClassUID = "1.2.840.10008.5.1.4.1.1.130"
+        ds.PatientWeight = 70.0
+        ds.NumberOfFrames = n
+        ds.Rows = rows
+        ds.Columns = cols
+        ds.BitsAllocated = 16
+        ds.BitsStored = 16
+        ds.HighBit = 15
+        ds.PixelRepresentation = 0
+        ds.SamplesPerPixel = 1
+        ds.PhotometricInterpretation = "MONOCHROME2"
+        ds.PixelData = frames.tobytes()
+        pfs = []
+        for ipp, iop, _ in frame_specs:
+            pf = Dataset()
+            rw = Dataset()
+            rw.RealWorldValueSlope = "1"
+            rw.RealWorldValueIntercept = "0"
+            mucs = Dataset()
+            mucs.CodeValue = "g/ml"
+            rw.MeasurementUnitsCodeSequence = [mucs]
+            pf.RealWorldValueMappingSequence = [rw]
+            pps = Dataset()
+            pps.ImagePositionPatient = [str(float(v)) for v in ipp]
+            pf.PlanePositionSequence = [pps]
+            if iop is not None:
+                pos = Dataset()
+                pos.ImageOrientationPatient = [str(float(v)) for v in iop]
+                pf.PlaneOrientationSequence = [pos]
+            pms = Dataset()
+            pms.PixelSpacing = ["3.0", "3.0"]
+            pms.SliceThickness = "4.0"
+            pf.PixelMeasuresSequence = [pms]
+            pfs.append(pf)
+        ds.PerFrameFunctionalGroupsSequence = pfs
+        return ds
+
+    def test_slice_axis_index(self):
+        # axial: z varies -> preserved (2)
+        assert _slice_axis_index([[0, 0, 0], [0, 0, 4], [0, 0, 8]]) == 2
+        # rotated: x varies, z constant
+        assert _slice_axis_index([[0, -5, 0], [4, -5, 0], [8, -5, 0]]) == 0
+        # rotated with z jitter: dominant span wins over tiny z drift
+        assert _slice_axis_index([[0, -5, 0], [4, -5, 1e-6], [8, -5, 0]]) == 0
+        # rotated: y varies
+        assert _slice_axis_index([[-5, 0, 0], [-5, 4, 0], [-5, 8, 0]]) == 1
+        # degenerate / single position
+        assert _slice_axis_index([[1, 2, 3], [1, 2, 3]]) is None
+        assert _slice_axis_index([[1, 2, 3]]) is None
+
+    def test_slice_normal_canonical_orientations(self):
+        assert _slice_normal([1, 0, 0, 0, 1, 0]) == pytest.approx((0.0, 0.0, 1.0))
+        assert _slice_normal([1, 0, 0, 0, -1, 0]) == pytest.approx((0.0, 0.0, 1.0))
+        assert _slice_normal([-1, 0, 0, 0, 1, 0]) == pytest.approx((0.0, 0.0, 1.0))
+        assert _slice_normal([0, 1, 0, 0, 0, -1]) == pytest.approx((1.0, 0.0, 0.0))
+        assert _slice_normal([1, 0, 0, 0, 0, -1]) == pytest.approx((0.0, 1.0, 0.0))
+        ang = math.radians(30.0)
+        oblique_iop = [math.cos(ang), 0.0, -math.sin(ang), 0.0, 1.0, 0.0]
+        assert _slice_normal(oblique_iop) == pytest.approx((0.5, 0.0, math.cos(ang)))
+
+    def test_rotated_plane_classic_pet(self, tmp_path):
+        # Slice axis = X (z constant). Files written in reverse x order to
+        # prove positional sorting — not file order — determines the stack.
+        ipp_x = [10.0 + 4.0 * i for i in range(4)]
+        specs = [([x, -20.0, -50.0], 10.0 * (i + 1)) for i, x in enumerate(ipp_x)]
+        self._write_classic_pet(tmp_path, list(reversed(specs)), iop=[0, 1, 0, 0, 0, -1])
+        res = read_pet_suv(tmp_path)
+        spacing = res.image.GetSpacing()
+        assert spacing[0] == 3.0
+        assert spacing[1] == 3.0
+        assert spacing[2] == 4.0  # slice spacing from x diffs — was 0 -> ITK error
+        arr = sitk.GetArrayFromImage(res.image)
+        assert arr.shape[0] == 4
+        means = [float(np.mean(arr[i])) for i in range(4)]
+        assert means == sorted(means)  # stack ordered by ascending slice coordinate
+
+    def test_oblique_plane_classic_pet(self, tmp_path):
+        # 30-degree oblique plane around Y: IPP varies in both X and Z.
+        ang = math.radians(30.0)
+        iop = [math.cos(ang), 0.0, -math.sin(ang), 0.0, 1.0, 0.0]
+        normal = (math.sin(ang), 0.0, math.cos(ang))
+        specs = [
+            ([4.0 * i * normal[0], -10.0, 4.0 * i * normal[2]], 10.0 * (i + 1)) for i in range(4)
+        ]
+        self._write_classic_pet(tmp_path, list(reversed(specs)), iop=iop)
+        res = read_pet_suv(tmp_path)
+        assert res.image.GetSpacing() == pytest.approx((3.0, 3.0, 4.0))
+        assert res.image.GetDirection()[2::3] == pytest.approx(normal)
+        arr = sitk.GetArrayFromImage(res.image)
+        assert [float(np.mean(arr[i])) for i in range(4)] == [10.0, 20.0, 30.0, 40.0]
+
+    def test_sagittal_plane_with_z_jitter(self, tmp_path):
+        # Sagittal stack with sub-millimeter Z drift must still sort and space by X.
+        jitter = [0.0, 1e-5, -1e-5, 2e-5]
+        specs = [([10.0 + 4.0 * i, -20.0, -50.0 + jitter[i]], 10.0 * (i + 1)) for i in range(4)]
+        self._write_classic_pet(tmp_path, list(reversed(specs)), iop=[0, 1, 0, 0, 0, -1])
+        res = read_pet_suv(tmp_path)
+        assert res.image.GetSpacing() == pytest.approx((3.0, 3.0, 4.0))
+        arr = sitk.GetArrayFromImage(res.image)
+        assert [float(np.mean(arr[i])) for i in range(4)] == [10.0, 20.0, 30.0, 40.0]
+
+    def test_inconsistent_iop_classic_pet_raises(self, tmp_path):
+        # Rotating MIP: each slice has a different orientation around Z.
+        for idx, theta_deg in enumerate((0.0, 15.0, 30.0)):
+            th = math.radians(theta_deg)
+            iop = [math.cos(th), math.sin(th), 0.0, 0.0, 0.0, -1.0]
+            sub = tmp_path / f"s{idx}"
+            self._write_classic_pet(sub, [([float(idx), 0.0, 0.0], 10.0)], iop=iop)
+            (sub / "p000.dcm").rename(tmp_path / f"p{idx:03d}.dcm")
+            sub.rmdir()
+        with pytest.raises(ValueError, match="Inconsistent ImageOrientationPatient"):
+            read_pet_suv(tmp_path)
+
+    def test_single_slice_empty_slice_thickness_fallback(self, tmp_path):
+        self._write_classic_pet(
+            tmp_path,
+            [([0.0, 0.0, 10.0], 15.0)],
+            iop=[1, 0, 0, 0, 1, 0],
+            slice_thickness="",
+        )
+        res = read_pet_suv(tmp_path)
+        assert res.image.GetSpacing()[2] == 1.0
+
+    def test_degenerate_positions_falls_back_to_thickness(self, tmp_path):
+        # Every slice shares one position: no axis varies -> SliceThickness fallback.
+        specs = [([10.0, -20.0, -50.0], 10.0) for _ in range(3)]
+        self._write_classic_pet(tmp_path, specs, iop=[1, 0, 0, 0, 1, 0])
+        res = read_pet_suv(tmp_path)
+        assert res.image.GetSpacing()[2] == 4.0
+        assert any("Degenerate slice spacing" in w for w in res.qc_warnings)
+
+    def test_axial_regression(self, tmp_path):
+        # Standard axial stack: behaviour unchanged (pz from z diffs, z order).
+        specs = [([0.0, 0.0, 4.0 * i], 10.0 * (i + 1)) for i in range(3)]
+        self._write_classic_pet(tmp_path, specs, iop=[1, 0, 0, 0, 1, 0])
+        res = read_pet_suv(tmp_path)
+        assert res.image.GetSpacing() == (3.0, 3.0, 4.0)
+        arr = sitk.GetArrayFromImage(res.image)
+        assert [float(np.mean(arr[i])) for i in range(3)] == [10.0, 20.0, 30.0]
+
+    def test_rotated_plane_enhanced_pet(self):
+        # Enhanced multi-frame PET with sagittal IOP and reversed frame order.
+        iop = [0.0, 1.0, 0.0, 0.0, 0.0, -1.0]
+        frame_specs = list(
+            reversed([([10.0 + 4.0 * i, -20.0, -50.0], iop, 10 * (i + 1)) for i in range(4)])
+        )
+        ds = self._make_enhanced_pet(frame_specs)
+        res = _read_enhanced_pet_suv(ds)
+        assert res.image.GetSpacing() == (3.0, 3.0, 4.0)
+        assert res.image.GetDirection()[2::3] == pytest.approx((1.0, 0.0, 0.0))
+        arr = sitk.GetArrayFromImage(res.image)
+        assert [float(np.mean(arr[i])) for i in range(4)] == [10.0, 20.0, 30.0, 40.0]
+
+    def test_rotated_plane_enhanced_pet_without_iop_fallback(self):
+        # Enhanced PET without PlaneOrientationSequence falls back to varying axis.
+        frame_specs = [([10.0 + 4.0 * i, -20.0, -50.0], None, 10 * (i + 1)) for i in range(4)]
+        ds = self._make_enhanced_pet(frame_specs)
+        res = _read_enhanced_pet_suv(ds)
+        assert res.image.GetSpacing() == (3.0, 3.0, 4.0)
+
+    def test_inconsistent_iop_enhanced_pet_raises(self):
+        frame_specs = [
+            (
+                [10.0 + 4.0 * i, -20.0, -50.0],
+                [math.cos(i * 0.2), math.sin(i * 0.2), 0.0, 0.0, 0.0, -1.0],
+                10,
+            )
+            for i in range(3)
+        ]
+        ds = self._make_enhanced_pet(frame_specs)
+        with pytest.raises(ValueError, match="Inconsistent ImageOrientationPatient"):
+            _read_enhanced_pet_suv(ds)

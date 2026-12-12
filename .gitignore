@@ -135,6 +135,7 @@ CLAUDE.local.md
 logs
 *.log
 *.csv
+!tests/golden/**/*.csv
 
 # Symlinked external repos
 HIVE

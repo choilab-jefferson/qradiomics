@@ -26,10 +26,12 @@ def _shape_one(args):
         import numpy as np
         import SimpleITK as sitk
 
+        from qradiomics.atomic.io import load_image
+
         result = {"patient_id": pid}
 
-        ct = sitk.GetArrayFromImage(sitk.ReadImage(image_path)).astype("float32")
-        mask = sitk.GetArrayFromImage(sitk.ReadImage(mask_path)).astype("float32")
+        ct = sitk.GetArrayFromImage(load_image(image_path)).astype("float32")
+        mask = sitk.GetArrayFromImage(load_image(mask_path)).astype("float32")
 
         # Crop CT to mask bounding box (+ pad) so AHSN / mesh ops stay cheap
         idx = np.argwhere(mask > 0)

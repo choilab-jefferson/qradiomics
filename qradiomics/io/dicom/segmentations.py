@@ -29,7 +29,9 @@ def list_segments_in_seg_nrrd(seg_path: Union[str, Path]) -> List[SegmentInfo]:
     ``SegmentN_LabelValue``, ``SegmentN_Color``. The channel index is
     parsed from the prefix (``Segment10_Name`` → index 10).
     """
-    seg = sitk.ReadImage(str(seg_path))
+    from qradiomics.atomic.io import load_image
+
+    seg = load_image(seg_path)
     names: dict[int, str] = {}
     labels: dict[int, int] = {}
     colors: dict[int, str] = {}
@@ -83,7 +85,9 @@ def load_segment_from_seg_nrrd(
         ``output_label`` and background to 0. Spacing / origin /
         direction match the spatial axes of the seg.nrrd.
     """
-    seg = sitk.ReadImage(str(seg_path))
+    from qradiomics.atomic.io import load_image
+
+    seg = load_image(seg_path)
 
     if isinstance(segment_label, int):
         idx = segment_label

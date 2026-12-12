@@ -151,8 +151,10 @@ def feature_text_from_images(
 def feature_text(image_path: PathLike, mask_path: PathLike, **kw) -> str:
     import SimpleITK as sitk
 
-    image = sitk.ReadImage(str(image_path), sitk.sitkFloat32)
-    label_img = sitk.ReadImage(str(mask_path), sitk.sitkInt16)
+    from qradiomics.atomic.io import load_image
+
+    image = load_image(image_path, sitk.sitkFloat32)
+    label_img = load_image(mask_path, sitk.sitkInt16)
     return feature_text_from_images(image, label_img, **kw)
 
 

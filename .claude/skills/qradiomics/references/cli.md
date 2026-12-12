@@ -148,6 +148,8 @@ qr bench -i features.csv --outcome event --external-test ext.csv \
   adds `FLAML`. `TPOT` is opt-in only (`--models TPOT`, never included by
   `--all-models`) — its genetic search isn't reproducible run-to-run, so
   `--tpot-repeats` (default 5) refits it independently and reports mean/std.
+  FLAML and TPOT come with `pip install qradiomics[automl]`, which pins
+  `setuptools<81` (tpot 1.1.0 imports `pkg_resources` via `stopit`).
 - `--cv`/`--inner-cv` (default 10/5) set outer/inner fold counts; `--hpo grid|optuna`
   (`--optuna-trials`, default 30) picks the search strategy; `--seed` (default 42).
 - `--external-test <csv>` refits the CV-selected models on the full training set

@@ -27,7 +27,35 @@ _FEATURE_CLASS_TO_PYSERA_CATEGORY = {
 }
 
 
-def _warn_rtools_ignored(tmpl, bin_width) -> None:
+_INTERPOLATORS = {
+    "bspline": "sitkBSpline",
+    "linear": "sitkLinear",
+    "nearest": "sitkNearestNeighbor",
+    "nearestneighbor": "sitkNearestNeighbor",
+}
+
+
+def _pattern_resample_settings(tmpl) -> dict:
+    """Map ``preprocessing.resample`` to PyRadiomics resampling settings (#30).
+
+    Only the pyradiomics engine resamples from the pattern; rtools and pysera stay on
+    the native grid unless ``--resample`` is given (rtools warns about it). Returns {} when
+    the block is absent, disabled or has no spacing.
+    """
+    rs = (tmpl.preprocessing.resample if tmpl and tmpl.preprocessing else None) or {}
+    if not rs.get("enabled", True) or not rs.get("spacing"):
+        return {}
+    out = {"resampledPixelSpacing": [float(v) for v in rs["spacing"]]}
+    interp = rs.get("interpolator") or rs.get("interpolation") or rs.get("interpolate")
+    if interp:
+        key = str(interp)
+        out["interpolator"] = (
+            key if key.startswith("sitk") else _INTERPOLATORS.get(key.lower(), key)
+        )
+    return out
+
+
+def _warn_rtools_ignored(tmpl, bin_width, resample=None) -> None:
     """Tell the user which pattern/CLI settings the rtools engine does not apply.
 
     rtools computes Original-image 2D/3D intensity, shape and GLCM/GLRLM
@@ -42,6 +70,10 @@ def _warn_rtools_ignored(tmpl, bin_width) -> None:
             ignored.append(f"image_types {filtered}")
         if fx.settings:
             ignored.append("pattern settings (binWidth, resampling, ...)")
+        if _pattern_resample_settings(tmpl) and not resample:
+            ignored.append(
+                "preprocessing.resample (runs on the native grid; pass --resample <mm> to resample)"
+            )
     if bin_width is not None:
         ignored.append("--bin-width")
     if ignored:
@@ -49,6 +81,64 @@ def _warn_rtools_ignored(tmpl, bin_width) -> None:
             "Note: engine rtools computes Original-image features only and does not "
             f"apply: {'; '.join(ignored)}. Use --engine pyradiomics for the full "
             "PyRadiomics feature set.",
+            err=True,
+        )
+
+
+def _build_provenance(produced, manifest_path, engines, settings, pair_mode, case_of):
+    """Provenance DataFrame for the produced rows, or None (loud warning) on failure."""
+    import pandas as pd
+
+    from qradiomics import provenance_sidecar as ps
+
+    try:
+        man = pd.read_csv(manifest_path, dtype=str)
+        keyed = "object_id" in man.columns
+        out = pd.read_csv(produced, dtype=str)
+        ids = out["patient_id"].tolist()
+        # every engine failed: the bare "patient_id" header has no object_id column
+        oids = (
+            (
+                out["object_id"].fillna("").tolist()
+                if "object_id" in out.columns
+                else [""] * len(ids)
+            )
+            if keyed
+            else None
+        )
+        side = ps.build_sidecar(man, ids, engines, settings, object_ids=oids)
+        if pair_mode:
+            side.insert(0, "pair_id", side["patient_id"])
+            side["patient_id"] = side["pair_id"].map(case_of)
+        return side
+    except Exception as e:  # provenance is auxiliary: never fail the extraction
+        click.echo(f"WARNING: provenance sidecar NOT written ({type(e).__name__}: {e})", err=True)
+        return None
+
+
+def _commit_provenance(side, output_path) -> None:
+    """Write the sidecar atomically AFTER features.csv; never leave a stale one."""
+    from qradiomics import provenance_sidecar as ps
+
+    target = ps.sidecar_path(output_path)
+    tmp = target.with_name(f".{target.name}.{uuid4().hex[:8]}.tmp")
+    try:
+        if side is None:
+            raise RuntimeError("sidecar not built")
+        side.to_parquet(tmp, index=False)
+        os.replace(tmp, target)
+    except Exception as e:
+        tmp.unlink(missing_ok=True)
+        target.unlink(missing_ok=True)
+        if side is not None:
+            click.echo(
+                f"WARNING: provenance sidecar NOT written ({type(e).__name__}: {e})", err=True
+            )
+        return
+    n_bad = int(side["provenance_error"].notna().sum())
+    if n_bad:
+        click.echo(
+            f"WARNING: {n_bad} case(s) have no provenance: see provenance_error in {target}",
             err=True,
         )
 
@@ -111,6 +201,17 @@ def _warn_rtools_ignored(tmpl, bin_width) -> None:
     "--engine pyradiomics.",
 )
 @click.option(
+    "--resample",
+    "resample",
+    type=click.FloatRange(min=0),
+    default=None,
+    help="Isotropic resample spacing in mm for every engine (0 = native grid). Explicit "
+    "flag wins over the pattern's preprocessing.resample. pyradiomics resamples itself "
+    "(resampledPixelSpacing); rtools/pysera get an in-run resampled copy (image BSpline "
+    "or the pattern interpolator, mask nearest, no crop). Without the flag rtools/pysera "
+    "run on the native grid.",
+)
+@click.option(
     "--case",
     "cases",
     multiple=True,
@@ -118,7 +219,7 @@ def _warn_rtools_ignored(tmpl, bin_width) -> None:
     "Used for per-case fan-out (qr workflow run --executor nextflow); "
     "--output then holds just those cases.",
 )
-def extract(manifest, only, pattern, output, jobs, bin_width, engine, cases):
+def extract(manifest, only, pattern, output, jobs, bin_width, engine, resample, cases):
     """Extract radiomics features from a manifest.
 
     \b
@@ -132,6 +233,7 @@ def extract(manifest, only, pattern, output, jobs, bin_width, engine, cases):
         qr extract -m manifest.csv -o features.csv --engine pysera
         qr extract -m manifest.csv -o features.csv --engine pyradiomics,pysera
         qr extract -m manifest.csv -o features.csv --engine all
+        qr extract -m manifest.csv -o features.csv --resample 1
         qr extract -m manifest.csv -o cases/P001/features.csv --case P001
     """
     extraction_settings: dict = {}
@@ -144,6 +246,9 @@ def extract(manifest, only, pattern, output, jobs, bin_width, engine, cases):
             raise SystemExit(1)
         fx = tmpl.feature_extraction
         extraction_settings = dict(fx.settings or {})
+        # preprocessing.resample feeds PyRadiomics; explicit settings win.
+        for key, val in _pattern_resample_settings(tmpl).items():
+            extraction_settings.setdefault(key, val)
         extraction_settings["image_types"] = list(fx.image_types or ["Original"])
         # Pass the pattern's declared feature classes through to the pyradiomics
         # engine so a restrictive pattern actually limits extraction (previously
@@ -169,7 +274,7 @@ def extract(manifest, only, pattern, output, jobs, bin_width, engine, cases):
         raise SystemExit(1)
 
     if "rtools" in engines:
-        _warn_rtools_ignored(tmpl, bin_width)
+        _warn_rtools_ignored(tmpl, bin_width, resample)
 
     if tmpl is not None and "pysera" in engines:
         categories = []
@@ -186,6 +291,15 @@ def extract(manifest, only, pattern, output, jobs, bin_width, engine, cases):
 
     if bin_width is not None:
         extraction_settings["binWidth"] = bin_width
+
+    if resample is not None:
+        if resample > 0:
+            # Explicit flag wins over the pattern for pyradiomics; rtools/pysera resample
+            # only through this key (the pattern never reaches them, #36).
+            extraction_settings["resampledPixelSpacing"] = [float(resample)] * 3
+            extraction_settings["resample_spacing_mm"] = [float(resample)] * 3
+        else:
+            extraction_settings.pop("resampledPixelSpacing", None)
 
     output_path = Path(output).resolve()
     output_path.parent.mkdir(parents=True, exist_ok=True)
@@ -231,17 +345,26 @@ def extract(manifest, only, pattern, output, jobs, bin_width, engine, cases):
         click.echo("Extraction produced no features.csv", err=True)
         raise SystemExit(1)
 
+    from qradiomics import provenance_sidecar as ps_mod
+
+    side = _build_provenance(
+        produced, manifest_path, engines, extraction_settings, pair_mode, case_of
+    )
     if pair_mode:
         import pandas as pd
 
-        fdf = pd.read_csv(produced, dtype={"patient_id": str})
+        fdf = pd.read_csv(produced, dtype={"patient_id": str, "object_id": str})
         fdf.insert(0, "pair_id", fdf["patient_id"])
         fdf["patient_id"] = fdf["pair_id"].map(case_of)
         fdf.to_csv(produced, index=False)
     if only and result.get("patients_processed", 0) == 0:
         click.echo(f"--only {only}: no features were produced", err=True)
         raise SystemExit(1)
+    # Better missing than wrong: drop the old sidecar BEFORE replacing features.csv, so a
+    # crash between the two steps leaves no sidecar instead of one for the old features.
+    ps_mod.sidecar_path(output_path).unlink(missing_ok=True)
     os.replace(produced, output_path)
+    _commit_provenance(side, output_path)
     for leftover in (job_dir / "_manifest.csv",):
         leftover.unlink(missing_ok=True)
     try:

@@ -13,6 +13,7 @@ Usage::
 """
 from __future__ import annotations
 
+import inspect
 from typing import Any, Callable
 
 import numpy as np
@@ -47,7 +48,12 @@ def _lr(rs: int) -> tuple[Pipeline, dict[str, list[Any]]]:
             ),
         ]
     )
-    return pipe, {"clf__C": [0.01, 0.1, 1.0, 10.0], "clf__penalty": ["l1", "l2"]}
+    if "penalty" in inspect.signature(LogisticRegression.__init__).parameters:
+        reg_grid: dict[str, list[Any]] = {"clf__penalty": ["l1", "l2"]}
+    else:
+        # scikit-learn >= 1.10 removed `penalty` in favor of `l1_ratio` (1.0=L1, 0.0=L2).
+        reg_grid = {"clf__l1_ratio": [1.0, 0.0]}
+    return pipe, {"clf__C": [0.01, 0.1, 1.0, 10.0], **reg_grid}
 
 
 def _svm(rs: int) -> tuple[Pipeline, dict[str, list[Any]]]:

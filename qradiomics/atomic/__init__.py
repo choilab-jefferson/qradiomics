@@ -34,7 +34,7 @@ from .denoise_subspace import (
 )
 from .features import extract_features
 from .hu_correct import histogram_match_hu
-from .io import check_geometry, load_image_and_mask, save_image_and_mask
+from .io import check_geometry, load_image, load_image_and_mask, save_image, save_image_and_mask
 from .morphology import boundary_band, peritumoral_rim
 from .preprocess import preprocess_pair
 from .registration import register_pair, resample_to_fixed
@@ -63,6 +63,7 @@ __all__ = [
     "fit_transform_ctfm_blocks",
     "gate_retest_channels",
     "histogram_match_hu",
+    "load_image",
     "load_image_and_mask",
     "mono_pass",
     "pca_scores",
@@ -74,6 +75,7 @@ __all__ = [
     "register_pair_plastimatch",
     "resample_to_fixed",
     "residualize_against_volume",
+    "save_image",
     "save_image_and_mask",
     "select_stable_dims",
     "warp_with_elastix_transform",

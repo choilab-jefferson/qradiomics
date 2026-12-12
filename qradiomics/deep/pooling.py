@@ -34,16 +34,25 @@ except ImportError:  # pragma: no cover
 
 DEFAULT_CHANNELS = 512
 DEFAULT_FOCAL_PAD_MM = 20.0
-DEFAULT_FOCAL_RESAMPLE_MM: Tuple[float, float, float] = (3.0, 1.0, 1.0)
-DEFAULT_MIN_FOCAL_SPACING_MM: Tuple[float, float, float] = (0.5, 0.25, 0.25)
-DEFAULT_TARGET_ROI_VOXELS: Tuple[int, int, int] = (32, 64, 64)
+# All per-axis defaults are in SimpleITK (x, y, z) order, i.e. z is the coarse axis.
+DEFAULT_FOCAL_RESAMPLE_MM_XYZ: Tuple[float, float, float] = (1.0, 1.0, 3.0)
+DEFAULT_MIN_FOCAL_SPACING_MM_XYZ: Tuple[float, float, float] = (0.25, 0.25, 0.5)
+DEFAULT_TARGET_ROI_VOXELS_XYZ: Tuple[int, int, int] = (64, 64, 32)
+# Deprecated aliases (#35): the old names were written z,y,x but consumed as x,y,z.
+# They now hold the corrected xyz values; use the ``*_XYZ`` names.
+DEFAULT_FOCAL_RESAMPLE_MM = DEFAULT_FOCAL_RESAMPLE_MM_XYZ
+DEFAULT_MIN_FOCAL_SPACING_MM = DEFAULT_MIN_FOCAL_SPACING_MM_XYZ
+DEFAULT_TARGET_ROI_VOXELS = DEFAULT_TARGET_ROI_VOXELS_XYZ
 
 __all__ = [
     "DEFAULT_CHANNELS",
     "DEFAULT_FOCAL_PAD_MM",
     "DEFAULT_FOCAL_RESAMPLE_MM",
+    "DEFAULT_FOCAL_RESAMPLE_MM_XYZ",
     "DEFAULT_MIN_FOCAL_SPACING_MM",
+    "DEFAULT_MIN_FOCAL_SPACING_MM_XYZ",
     "DEFAULT_TARGET_ROI_VOXELS",
+    "DEFAULT_TARGET_ROI_VOXELS_XYZ",
     "aggregate_feature_map",
     "centroid_sample_stage",
     "compute_adaptive_focal_spacing",
@@ -328,18 +337,20 @@ def aggregate_feature_map(
 
 def compute_adaptive_focal_spacing(
     mask_sitk: sitk.Image,
-    base_resample_mm: Sequence[float] = DEFAULT_FOCAL_RESAMPLE_MM,
-    min_spacing_mm: Sequence[float] = DEFAULT_MIN_FOCAL_SPACING_MM,
-    target_roi_voxels: Sequence[int] = DEFAULT_TARGET_ROI_VOXELS,
+    base_resample_mm: Sequence[float] = DEFAULT_FOCAL_RESAMPLE_MM_XYZ,
+    min_spacing_mm: Sequence[float] = DEFAULT_MIN_FOCAL_SPACING_MM_XYZ,
+    target_roi_voxels: Sequence[int] = DEFAULT_TARGET_ROI_VOXELS_XYZ,
     label: int = 1,
 ) -> Tuple[float, float, float]:
     """Compute ROI-adaptive zoom-in spacing (mm) so small objects span enough feature-map voxels.
 
     Hierarchical 3D encoders (e.g., SegResEncoder) downsample by 16x per axis. For a small
-    ROI (e.g., < 10 mm), fixed ``(3, 1, 1)`` mm spacing leaves < 1 voxel after stride-16
+    ROI (e.g., < 10 mm), fixed ``(1, 1, 3)`` mm (x, y, z) spacing leaves < 1 voxel after stride-16
     downsampling. Adaptive spacing supersamples small ROIs so the lesion bounding box
     spans up to ``target_roi_voxels`` input voxels (clamped between ``min_spacing_mm`` and
     ``base_resample_mm``), while leaving large ROIs at ``base_resample_mm``.
+    All per-axis arguments and the returned spacing are in SimpleITK (x, y, z) order;
+    keyword names are unchanged for backward compatibility.
     """
     stats = sitk.LabelShapeStatisticsImageFilter()
     stats.Execute(mask_sitk)
@@ -363,9 +374,9 @@ def compute_adaptive_focal_spacing(
 
 def compute_adaptive_zoom_spacing(
     mask_or_diameter: Union[sitk.Image, float, Sequence[float]],
-    base_resample_mm: Sequence[float] = DEFAULT_FOCAL_RESAMPLE_MM,
-    min_spacing_mm: Sequence[float] = DEFAULT_MIN_FOCAL_SPACING_MM,
-    target_roi_voxels: Sequence[int] = DEFAULT_TARGET_ROI_VOXELS,
+    base_resample_mm: Sequence[float] = DEFAULT_FOCAL_RESAMPLE_MM_XYZ,
+    min_spacing_mm: Sequence[float] = DEFAULT_MIN_FOCAL_SPACING_MM_XYZ,
+    target_roi_voxels: Sequence[int] = DEFAULT_TARGET_ROI_VOXELS_XYZ,
     label: int = 1,
 ) -> Tuple[float, float, float]:
     """Compute adaptive zoom-in voxel spacing from a ``SimpleITK.Image`` mask or physical extent (mm).
@@ -403,7 +414,7 @@ def compute_adaptive_zoom_spacing(
 def focal_crop_key(
     mask_sitk: sitk.Image,
     pad_mm: float = DEFAULT_FOCAL_PAD_MM,
-    resample_mm: Optional[Sequence[float]] = DEFAULT_FOCAL_RESAMPLE_MM,
+    resample_mm: Optional[Sequence[float]] = DEFAULT_FOCAL_RESAMPLE_MM_XYZ,
     label: int = 1,
 ) -> str:
     """Deterministic ROI discriminator for focal crop caching.

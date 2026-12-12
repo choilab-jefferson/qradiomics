@@ -366,8 +366,10 @@ def extract_ibsi(
     """IBSI-1 features from image/mask files (mask voxels ``== label``)."""
     import SimpleITK as sitk
 
-    im = sitk.ReadImage(str(image_path), sitk.sitkFloat64)
-    lab = sitk.GetArrayFromImage(sitk.ReadImage(str(mask_path)))
+    from qradiomics.atomic.io import load_image
+
+    im = load_image(image_path, sitk.sitkFloat64)
+    lab = sitk.GetArrayFromImage(load_image(mask_path))
     return extract_ibsi_arrays(sitk.GetArrayFromImage(im), lab == label, im.GetSpacing(), **kw)
 
 

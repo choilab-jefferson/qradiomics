@@ -132,6 +132,11 @@ class RtoolsExtractor:
             for row in csv.DictReader(f):
                 rows.append(row)
 
+        from qradiomics.extractor import has_object_id, row_label
+
+        keyed = has_object_id(rows)
+        n_id_cols = 2 if keyed else 1
+
         to_run: List[Dict[str, str]] = []
         for row in rows:
             patient_id = row.get("patient_id")
@@ -139,7 +144,7 @@ class RtoolsExtractor:
             if not mask_path or mask_path.strip() == "":
                 logger.warning(
                     "Skipping %s: no mask provided (radiomics requires a segmentation mask)",
-                    patient_id,
+                    row_label(patient_id, row.get("object_id") if keyed else None),
                 )
                 patients_skipped += 1
                 continue
@@ -179,7 +184,7 @@ class RtoolsExtractor:
                         timeout,
                         job_dir,
                         row,
-                    ): row.get("patient_id")
+                    ): row_label(row.get("patient_id"), row.get("object_id") if keyed else None)
                     for row in to_run
                 }
                 for fut in as_completed(future_to_pid):
@@ -200,11 +205,11 @@ class RtoolsExtractor:
                 writer.writeheader()
                 writer.writerows(all_features)
 
-            feature_count = len(fieldnames) - 1
+            feature_count = len(fieldnames) - n_id_cols
         else:
             feature_count = 0
             with open(features_path, "w") as f:
-                f.write("patient_id\n")
+                f.write("patient_id,object_id\n" if keyed else "patient_id\n")
 
         logger.info(
             "Extraction complete for job %s: %s patients, %s features, %s failed, %s skipped",
@@ -242,14 +247,26 @@ class RtoolsExtractor:
         patient_id = row.get("patient_id")
         image_path = row.get("image_path")
         mask_path = row.get("mask_path")
-        logger.info("Extracting features for %s", patient_id)
+        # Opt-in row key: carried through only when the manifest has the column.
+        ids: Dict[str, Any] = {"patient_id": patient_id}
+        tag = str(patient_id)
+        if "object_id" in row:
+            ids["object_id"] = row.get("object_id")
+            tag = f"{patient_id}/{row.get('object_id')}"
+        logger.info("Extracting features for %s", tag)
 
-        out_txt = job_dir / f"_rtools_{patient_id}.txt"
+        # Unique per row: repeated patient_ids run concurrently under jobs>1.
+        if "object_id" in ids:
+            from qradiomics.extractor import temp_key
+
+            out_txt = job_dir / f"_rtools_{temp_key(patient_id, ids['object_id'])}.txt"
+        else:
+            out_txt = job_dir / f"_rtools_{patient_id}.txt"
         try:
             if backend in ("python", "ibsi"):
                 feats = _extract_native(backend, image_path, mask_path, label, feature_select, bins)
-                feature_dict = {"patient_id": patient_id, **feats}
-                logger.info("Extracted %d features for %s", len(feature_dict) - 1, patient_id)
+                feature_dict = {**ids, **feats}
+                logger.info("Extracted %d features for %s", len(feats), tag)
                 return feature_dict
             subprocess.run(
                 [
@@ -267,22 +284,22 @@ class RtoolsExtractor:
             )
             text = out_txt.read_text()
             feats = parse_feature_txt(text)
-            feature_dict: Dict[str, Any] = {"patient_id": patient_id, **feats}
-            logger.info("Extracted %d features for %s", len(feature_dict) - 1, patient_id)
+            feature_dict: Dict[str, Any] = {**ids, **feats}
+            logger.info("Extracted %d features for %s", len(feats), tag)
             return feature_dict
         except subprocess.CalledProcessError as e:
             logger.error(
                 "radiomics-tools binary failed for %s: exit %s: %s",
-                patient_id,
+                tag,
                 e.returncode,
                 e.stderr,
             )
             return None
         except subprocess.TimeoutExpired:
-            logger.error("radiomics-tools binary timed out for %s", patient_id)
+            logger.error("radiomics-tools binary timed out for %s", tag)
             return None
         except Exception as e:
-            logger.error("Failed to extract features for %s: %s", patient_id, e)
+            logger.error("Failed to extract features for %s: %s", tag, e)
             return None
         finally:
             try:

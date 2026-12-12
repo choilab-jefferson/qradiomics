@@ -81,20 +81,29 @@ class PyseraExtractor:
             for row in csv.DictReader(f):
                 rows.append(row)
 
+        from qradiomics.extractor import has_object_id, temp_key
+
+        keyed = has_object_id(rows)
+        n_id_cols = 2 if keyed else 1
+
         for row in rows:
             patient_id = row.get("patient_id")
             image_path = row.get("image_path")
             mask_path = row.get("mask_path")
-            logger.info("Extracting features for %s", patient_id)
+            object_id = row.get("object_id") if keyed else None
+            tag = f"{patient_id}/{object_id}" if keyed else str(patient_id)
+            logger.info("Extracting features for %s", tag)
             if not mask_path or mask_path.strip() == "":
                 logger.warning(
                     "Skipping %s: no mask provided (radiomics requires a segmentation mask)",
-                    patient_id,
+                    tag,
                 )
                 patients_skipped += 1
                 continue
 
-            patient_output_dir = job_dir / f"_pysera_{patient_id}"
+            patient_output_dir = job_dir / (
+                f"_pysera_{temp_key(patient_id, object_id)}" if keyed else f"_pysera_{patient_id}"
+            )
             try:
                 result = pysera.process_batch(
                     image_input=image_path,
@@ -108,7 +117,7 @@ class PyseraExtractor:
                 if not result.get("success", False):
                     logger.error(
                         "PySERA extraction failed for %s: %s",
-                        patient_id,
+                        tag,
                         result.get("error"),
                     )
                     patients_failed += 1
@@ -116,12 +125,14 @@ class PyseraExtractor:
 
                 features_df = result.get("features_extracted")
                 if features_df is None or len(features_df) == 0:
-                    logger.error("PySERA returned no features for %s", patient_id)
+                    logger.error("PySERA returned no features for %s", tag)
                     patients_failed += 1
                     continue
 
                 raw_features = features_df.iloc[0].to_dict()
                 feature_dict: Dict[str, Any] = {"patient_id": patient_id}
+                if keyed:
+                    feature_dict["object_id"] = object_id
                 for key, value in raw_features.items():
                     if hasattr(value, "item"):
                         try:
@@ -132,9 +143,9 @@ class PyseraExtractor:
 
                 all_features.append(feature_dict)
                 patients_processed += 1
-                logger.info("Extracted %d features for %s", len(feature_dict) - 1, patient_id)
+                logger.info("Extracted %d features for %s", len(feature_dict) - n_id_cols, tag)
             except Exception as e:
-                logger.error("Failed to extract features for %s: %s", patient_id, e)
+                logger.error("Failed to extract features for %s: %s", tag, e)
                 patients_failed += 1
             finally:
                 shutil.rmtree(patient_output_dir, ignore_errors=True)
@@ -149,11 +160,11 @@ class PyseraExtractor:
                 writer.writeheader()
                 writer.writerows(all_features)
 
-            feature_count = len(fieldnames) - 1
+            feature_count = len(fieldnames) - n_id_cols
         else:
             feature_count = 0
             with open(features_path, "w") as f:
-                f.write("patient_id\n")
+                f.write("patient_id,object_id\n" if keyed else "patient_id\n")
 
         logger.info(
             "Extraction complete for job %s: %s patients, %s features, %s failed, %s skipped",

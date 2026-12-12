@@ -6,16 +6,24 @@ Fusion consumes only :class:`Encoding`, never a raw array.
 
 The point of the contract is :class:`Provenance`. An embedding without a recorded ROI,
 discretization, and stability gate cannot be reproduced or safely fused, and that is the
-specific failure mode this project exists to avoid. See ``wiki/architecture/Encoder-Contract.md``.
+specific failure mode this project exists to avoid. See the Encoder-Contract specification.
 """
 
 from __future__ import annotations
 
 import hashlib
+import warnings
 from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Mapping, Sequence
 
 import numpy as np
+
+warnings.warn(
+    "qradiomics.contract is frozen and deprecated: the encoder contract now lives in xrad, "
+    "and the ROI hashes are in qradiomics.roi_hash. It will be removed at qradiomics 1.0.0.",
+    FutureWarning,
+    stacklevel=2,
+)
 
 if TYPE_CHECKING:
     import pandas as pd
@@ -33,7 +41,7 @@ __all__ = [
 #: Which set of cells a measurement's numbers describe. The ladder descends patient -> organ
 #: -> lesion -> cell -> gene and then TURNS: a germline variant is the smallest measurement
 #: and the widest scope there is, present in every cell and shared with a population. Somatic
-#: and germline are the same assay at opposite ends. See wiki concepts/Scope-Ladder.
+#: and germline are the same assay at opposite ends. See the Scope-Ladder specification.
 SCOPES = (
     "population",
     "patient",

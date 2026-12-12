@@ -12,6 +12,7 @@ Provides:
 """
 from __future__ import annotations
 
+import csv
 import logging
 import shutil
 from datetime import datetime, timezone
@@ -80,6 +81,55 @@ def resolve_engines(spec: Optional[str], pattern_extractor: Optional[str] = None
     return names
 
 
+def _resample_manifest(manifest_path: Path, settings: Dict[str, Any], dest: Path) -> Path:
+    """Write resampled copies of every (image, mask) pair and a manifest pointing at them (#36).
+
+    Resample only, no crop: ``atomic.preprocess_pair`` crops to the mask bbox, which
+    changes what a path-based engine sees (see CHANGELOG). Image interpolator from
+    ``settings["interpolator"]`` (default BSpline), mask nearest neighbour. A row that
+    fails keeps a non-existent path so the engine reports it failed instead of silently
+    running on the native grid.
+    """
+    import SimpleITK as sitk
+
+    from qradiomics.atomic.io import load_image, save_image
+    from qradiomics.atomic.preprocess import _resample
+
+    spacing = [float(v) for v in settings["resample_spacing_mm"]]
+    interp_name = str(settings.get("interpolator") or "sitkBSpline")
+    interp = getattr(sitk, interp_name, None)
+    if not (interp_name.startswith("sitk") and isinstance(interp, int)):
+        raise ValueError(
+            f"Unknown interpolator {interp_name!r} (expected a SimpleITK name, e.g. sitkBSpline)"
+        )
+    dest.mkdir(parents=True, exist_ok=True)
+    with open(manifest_path, newline="") as f:
+        reader = csv.DictReader(f)
+        fields = list(reader.fieldnames or [])
+        rows = list(reader)
+    for i, row in enumerate(rows):
+        ip, mp = row.get("image_path"), row.get("mask_path")
+        if not ip or not mp or not mp.strip():
+            continue
+        try:
+            img = _resample(load_image(ip), spacing, interp)
+            msk = _resample(load_image(mp), spacing, sitk.sitkNearestNeighbor)
+            row["image_path"], row["mask_path"] = str(dest / f"{i}_image.nrrd"), str(
+                dest / f"{i}_mask.nrrd"
+            )
+            save_image(img, row["image_path"])
+            save_image(msk, row["mask_path"])
+        except Exception as e:
+            logger.error("resample failed for row %d (%s): %s", i, row.get("patient_id"), e)
+            row["image_path"] = row["mask_path"] = str(dest / f"_resample_failed_{i}")
+    out = dest / "_manifest.csv"
+    with open(out, "w", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=fields)
+        w.writeheader()
+        w.writerows(rows)
+    return out
+
+
 def run_multi_extraction(
     engines: List[str],
     job_id: UUID,
@@ -89,6 +139,10 @@ def run_multi_extraction(
     jobs: int = 1,
 ) -> Dict[str, Any]:
     """Run one or more extraction engines and merge their outputs.
+
+    ``extraction_settings["resample_spacing_mm"]`` (set only by ``qr extract --resample``)
+    resamples the input for rtools/pysera; pyradiomics resamples itself through
+    ``resampledPixelSpacing`` and always reads the native files (never twice).
 
     Single-engine case is a pure passthrough (backward-compat guarantee):
     the sole engine's run_extraction result is returned unchanged, and
@@ -100,9 +154,40 @@ def run_multi_extraction(
     "<engine>_", and the per-engine features.csv files are outer-merged on
     patient_id into job_dir/features.csv.
     """
+    resample = extraction_settings.get("resample_spacing_mm")
+    needs = resample and any(e != "pyradiomics" for e in engines)
+    res_dir = job_dir / "_resampled"
+    resampled: Optional[Path] = None
+
+    def manifest_for(engine: str) -> Path:
+        nonlocal resampled
+        if not needs or engine == "pyradiomics":
+            return manifest_path
+        if resampled is None:
+            resampled = _resample_manifest(manifest_path, extraction_settings, res_dir)
+        return resampled
+
+    try:
+        return _run_engines(engines, job_id, manifest_for, job_dir, extraction_settings, jobs)
+    finally:
+        if needs:
+            shutil.rmtree(res_dir, ignore_errors=True)
+
+
+def _run_engines(
+    engines: List[str],
+    job_id: UUID,
+    manifest_for: Callable[[str], Path],
+    job_dir: Path,
+    extraction_settings: Dict[str, Any],
+    jobs: int,
+) -> Dict[str, Any]:
+    """Body of :func:`run_multi_extraction`; ``manifest_for(engine)`` picks the input manifest."""
     if len(engines) == 1:
         extractor = build_extractor(engines[0])
-        return extractor.run_extraction(job_id, manifest_path, job_dir, extraction_settings, jobs)
+        return extractor.run_extraction(
+            job_id, manifest_for(engines[0]), job_dir, extraction_settings, jobs
+        )
 
     per_engine_results: Dict[str, Any] = {}
     merged_df: Optional[pd.DataFrame] = None
@@ -114,7 +199,9 @@ def run_multi_extraction(
         subdirs.append(subdir)
 
         extractor = build_extractor(engine)
-        result = extractor.run_extraction(job_id, manifest_path, subdir, extraction_settings, jobs)
+        result = extractor.run_extraction(
+            job_id, manifest_for(engine), subdir, extraction_settings, jobs
+        )
         per_engine_results[engine] = result
 
         engine_csv = subdir / "features.csv"
@@ -122,23 +209,30 @@ def run_multi_extraction(
             logger.warning("Engine '%s' produced no features.csv, skipping in merge", engine)
             continue
 
-        df = pd.read_csv(engine_csv)
+        df = pd.read_csv(engine_csv, dtype={"patient_id": str, "object_id": str})
         if "patient_id" not in df.columns or df.empty:
             continue
 
-        rename_map = {c: f"{engine}_{c}" for c in df.columns if c != "patient_id"}
+        # Opt-in row key: an engine output with object_id joins on both columns.
+        keys = [k for k in ("patient_id", "object_id") if k in df.columns]
+        rename_map = {c: f"{engine}_{c}" for c in df.columns if c not in keys}
         df = df.rename(columns=rename_map)
 
         if merged_df is None:
             merged_df = df
         else:
-            merged_df = merged_df.merge(df, on="patient_id", how="outer")
+            merged_df = merged_df.merge(df, on=keys, how="outer")
 
     features_path = job_dir / "features.csv"
     if merged_df is not None and not merged_df.empty:
         merged_df.to_csv(features_path, index=False)
-        feature_count = len([c for c in merged_df.columns if c != "patient_id"])
-        patients_processed = merged_df["patient_id"].nunique()
+        id_cols = [k for k in ("patient_id", "object_id") if k in merged_df.columns]
+        feature_count = len([c for c in merged_df.columns if c not in id_cols])
+        patients_processed = (
+            len(merged_df.drop_duplicates(id_cols))
+            if len(id_cols) > 1
+            else merged_df["patient_id"].nunique()
+        )
         status = "extracted"
     else:
         with open(features_path, "w") as f:

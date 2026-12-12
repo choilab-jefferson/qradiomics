@@ -212,9 +212,10 @@ def _register_sitk(
     import SimpleITK as sitk
 
     from qradiomics.atomic import register_pair, resample_to_fixed
+    from qradiomics.atomic.io import load_image, save_image
 
-    fixed = sitk.ReadImage(str(fixed_path))
-    moving = sitk.ReadImage(str(moving_path))
+    fixed = load_image(fixed_path)
+    moving = load_image(moving_path)
     transform, warped = register_pair(
         fixed,
         moving,
@@ -225,16 +226,16 @@ def _register_sitk(
     click.echo(f"[register] sitk registration complete (transform={transform_kind})")
 
     Path(output_image).parent.mkdir(parents=True, exist_ok=True)
-    sitk.WriteImage(warped, str(output_image))
+    save_image(warped, output_image)
     click.echo(f"[register] wrote resampled image -> {output_image}")
 
     if mask_path:
-        moving_mask = sitk.ReadImage(str(mask_path))
+        moving_mask = load_image(mask_path)
         warped_mask = resample_to_fixed(
             fixed, moving_mask, transform, interpolator=sitk.sitkNearestNeighbor
         )
         Path(output_mask).parent.mkdir(parents=True, exist_ok=True)
-        sitk.WriteImage(warped_mask, str(output_mask))
+        save_image(warped_mask, output_mask)
         click.echo(f"[register] wrote resampled mask -> {output_mask}")
 
     if output_transform:

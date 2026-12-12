@@ -8,6 +8,8 @@
 
 from __future__ import annotations
 
+import warnings
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -21,14 +23,17 @@ from qradiomics.atomic import (
     preprocess_pair,
     save_image_and_mask,
 )
-from qradiomics.contract import (
-    Encoding,
-    FusionError,
-    Provenance,
-    check_fusable,
-    gate_encodings_by_icc,
-    roi_hash,
-)
+
+with warnings.catch_warnings():  # contract is frozen/deprecated; see test_roi_hash.py
+    warnings.simplefilter("ignore", FutureWarning)
+    from qradiomics.contract import (
+        Encoding,
+        FusionError,
+        Provenance,
+        check_fusable,
+        gate_encodings_by_icc,
+        roi_hash,
+    )
 
 
 def test_peritumoral_rim_and_hu_floor():

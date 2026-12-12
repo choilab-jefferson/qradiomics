@@ -1,6 +1,8 @@
 """CLI-level smoke tests for the `qr` entrypoint (qradiomics.cli.main).
 
 Covers Phase 1 of the CLI reorg (qradiomics#9):
+  * `qr phi anonymize` — new alias of the top-level `qr anonymize` command
+    under the `phi` group.
   * `qr ml models` — new alias of the top-level `qr models` stub under the
     `ml` group.
   * `qr private` — the previously-dead `register_private_commands()` wiring
@@ -10,20 +12,18 @@ Covers Phase 1 of the CLI reorg (qradiomics#9):
 These are `--help`-only smoke tests: they assert the command tree is wired
 correctly and importable, not that the underlying business logic behaves
 (that is covered by module-specific tests).
-
-Note: the `qr phi` group (and its tests) is a dev-only feature backed by the
-`qradiomics.phi` package, which this public package does not ship -- see
-PUBLIC_MANIFEST.txt.
 """
 from __future__ import annotations
 
 import importlib.util
 
+import pytest
 from click.testing import CliRunner
 
 from qradiomics.cli.main import cli
 
 _PRIVATE_OVERLAY_INSTALLED = importlib.util.find_spec("qradiomics_private") is not None
+_PHI_CMD_INSTALLED = "phi" in cli.commands
 
 
 def _invoke(*args):
@@ -34,6 +34,17 @@ def _invoke(*args):
 # ---------------------------------------------------------------------------
 # New alias paths (additive — Phase 1 of qradiomics#9)
 # ---------------------------------------------------------------------------
+
+
+@pytest.mark.skipif(
+    not _PHI_CMD_INSTALLED,
+    reason="qr phi command is dev-only and not shipped in public builds",
+)
+def test_phi_anonymize_help():
+    result = _invoke("phi", "anonymize", "--help")
+    assert result.exit_code == 0, result.output
+    assert "Strip PHI from every DICOM file" in result.output
+
 
 def test_ml_models_help():
     result = _invoke("ml", "models", "--help")
@@ -109,6 +120,7 @@ def test_private_subcommands_help():
 # Backward compatibility — old top-level commands must keep working unchanged
 # ---------------------------------------------------------------------------
 
+
 def test_top_level_anonymize_still_works():
     result = _invoke("anonymize", "--help")
     assert result.exit_code == 0, result.output
@@ -125,6 +137,8 @@ def test_top_level_help_lists_all_groups():
     result = _invoke("--help")
     assert result.exit_code == 0, result.output
     groups = ["anonymize", "models", "ml"]
+    if _PHI_CMD_INSTALLED:
+        groups.append("phi")
     if _PRIVATE_OVERLAY_INSTALLED:
         groups.append("private")
     for name in groups:

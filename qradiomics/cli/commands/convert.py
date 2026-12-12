@@ -141,6 +141,8 @@ def dicom_series(input_dir, output, modality, raw_output, suv_type, strict_suv):
     """
     try:
         import SimpleITK as sitk
+
+        from qradiomics.atomic.io import save_image
     except ImportError as e:
         click.echo(f"SimpleITK not available: {e}", err=True)
         raise SystemExit(1)
@@ -173,10 +175,10 @@ def dicom_series(input_dir, output, modality, raw_output, suv_type, strict_suv):
         from qradiomics.io.dicom import read_pet_suv
 
         result = read_pet_suv(input_path, suv_type=suv_type, strict=strict_suv)
-        sitk.WriteImage(result.image, str(output_path))
+        save_image(result.image, output_path)
         if raw_output:
             Path(raw_output).parent.mkdir(parents=True, exist_ok=True)
-            sitk.WriteImage(result.raw_image, str(raw_output))
+            save_image(result.raw_image, raw_output)
         click.echo(
             f"Converted PET series -> {output_path} (SUV{result.suv_type.lower()}, "
             f"units={result.units}, factor={result.suv_factor:.6g}, "
@@ -202,7 +204,7 @@ def dicom_series(input_dir, output, modality, raw_output, suv_type, strict_suv):
     file_names = reader.GetGDCMSeriesFileNames(str(input_path), series_id)
     reader.SetFileNames(file_names)
     image = reader.Execute()
-    sitk.WriteImage(image, str(output_path))
+    save_image(image, output_path)
 
     click.echo(
         f"Converted {len(file_names)} DICOM slice(s) (series {series_id}, "
@@ -269,6 +271,8 @@ def rtstruct_to_nrrd(dicom_dir, rtstruct, roi, roi_candidates, roi_record, outpu
         import numpy as np
         import SimpleITK as sitk
         from rt_utils import RTStructBuilder
+
+        from qradiomics.atomic.io import save_image
     except ImportError as e:
         click.echo(f"Required package not available: {e}", err=True)
         click.echo("Install rt-utils: pip install rt-utils", err=True)
@@ -377,7 +381,7 @@ def rtstruct_to_nrrd(dicom_dir, rtstruct, roi, roi_candidates, roi_record, outpu
 
     output_path = Path(output)
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    sitk.WriteImage(label_img, str(output_path))
+    save_image(label_img, output_path)
 
     n_vox = int(mask.sum())
     click.echo(

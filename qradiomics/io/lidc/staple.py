@@ -62,6 +62,8 @@ def staple_patient(
         Dict with consensus_path, n_readers, sensitivities, specificities.
         Returns `{"n_readers": 0}` if no per-reader masks were found.
     """
+    from qradiomics.atomic.io import load_image, save_image
+
     patient_dir = Path(patient_dir)
     # Find per-reader (not per-nodule) masks: pattern `..._Phy<n>-label.nrrd`.
     reader_files = sorted(
@@ -72,13 +74,13 @@ def staple_patient(
     if not reader_files:
         return {"n_readers": 0, "consensus_path": None, "sensitivities": [], "specificities": []}
 
-    masks = [sitk.ReadImage(str(p)) for p in reader_files]
+    masks = [load_image(p) for p in reader_files]
     consensus, sens, spec = staple_consensus(masks, threshold=threshold)
 
     if out_path is None:
         out_path = patient_dir / f"{pid}_CT_STAPLE-label.nrrd"
     out_path = Path(out_path)
-    sitk.WriteImage(consensus, str(out_path))
+    save_image(consensus, out_path)
 
     return {
         "n_readers": len(reader_files),

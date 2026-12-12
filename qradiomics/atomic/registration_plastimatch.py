@@ -201,20 +201,24 @@ def _write_shifted_copy(image_path: Path, shift: Tuple[float, ...], dest_path: P
     """
     import SimpleITK as sitk
 
-    image = sitk.ReadImage(str(image_path))
+    from .io import load_image, save_image
+
+    image = load_image(image_path)
     new_origin = tuple(o + s for o, s in zip(image.GetOrigin(), shift))
     image.SetOrigin(new_origin)
-    sitk.WriteImage(image, str(dest_path))
+    save_image(image, dest_path)
 
 
 def _shift_image_origin_inplace(image_path: Path, shift: Tuple[float, ...]) -> None:
     """Translate ``image_path``'s own origin by ``shift`` (metadata-only)."""
     import SimpleITK as sitk
 
-    image = sitk.ReadImage(str(image_path))
+    from .io import load_image, save_image
+
+    image = load_image(image_path)
     new_origin = tuple(o + s for o, s in zip(image.GetOrigin(), shift))
     image.SetOrigin(new_origin)
-    sitk.WriteImage(image, str(image_path))
+    save_image(image, image_path)
 
 
 def _shift_linear_transform_inplace(transform_path: Path, shift: Tuple[float, ...]) -> None:

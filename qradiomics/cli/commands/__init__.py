@@ -18,6 +18,16 @@ from .shape import shape
 from .tcia import tcia
 from .workflow import workflow
 
+try:
+    from .longitudinal import longitudinal
+except ImportError:
+    longitudinal = None  # type: ignore[assignment]
+
+try:
+    from .phi import phi
+except ImportError:
+    phi = None  # type: ignore[assignment]
+
 __all__ = [
     "analyze",
     "anonymize",
@@ -37,3 +47,7 @@ __all__ = [
     "tcia",
     "workflow",
 ]
+if longitudinal is not None:
+    __all__.append("longitudinal")
+if phi is not None:
+    __all__.append("phi")

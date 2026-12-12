@@ -47,9 +47,11 @@ def hu_correct(input_path, reference_path, output, levels, match_points, thresho
     """
     import SimpleITK as sitk
 
+    from qradiomics.atomic.io import load_image, save_image
+
     click.echo(f"[hu-correct] input={input_path} ref={reference_path}")
-    cbct = sitk.ReadImage(str(input_path))
-    ref = sitk.ReadImage(str(reference_path))
+    cbct = load_image(input_path)
+    ref = load_image(reference_path)
     matched = histogram_match_hu(
         cbct,
         ref,
@@ -58,7 +60,7 @@ def hu_correct(input_path, reference_path, output, levels, match_points, thresho
         threshold_at_mean_intensity=threshold_mean,
     )
     Path(output).parent.mkdir(parents=True, exist_ok=True)
-    sitk.WriteImage(matched, str(output))
+    save_image(matched, output)
     click.echo(
         f"[hu-correct] wrote → {output} "
         f"(size={matched.GetSize()}, spacing={tuple(round(s,3) for s in matched.GetSpacing())})"

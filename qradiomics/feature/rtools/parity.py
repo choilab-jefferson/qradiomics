@@ -83,6 +83,8 @@ def synthetic_case(seed: int, outdir: Path):
     oblique direction, islands, border-touching masks and label != 1."""
     import SimpleITK as sitk
 
+    from qradiomics.atomic.io import save_image_and_mask
+
     rng = np.random.default_rng(seed)
     shape = tuple(int(s) for s in rng.integers(12, 40, 3))
     z, y, x = np.indices(shape)
@@ -115,8 +117,7 @@ def synthetic_case(seed: int, outdir: Path):
     mk.CopyInformation(im)
     outdir = Path(outdir)
     ip, mp = outdir / f"img{seed}.nrrd", outdir / f"msk{seed}.nrrd"
-    sitk.WriteImage(im, str(ip))
-    sitk.WriteImage(mk, str(mp))
+    save_image_and_mask(im, mk, ip, mp)
     return ip, mp, label
 
 

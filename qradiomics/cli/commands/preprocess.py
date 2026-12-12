@@ -60,8 +60,10 @@ def _crop_one(args):
         import numpy as np
         import SimpleITK as sitk
 
-        image = sitk.ReadImage(image_path)
-        mask = sitk.ReadImage(mask_path)
+        from qradiomics.atomic.io import load_image
+
+        image = load_image(image_path)
+        mask = load_image(mask_path)
         mask = _align_mask_to_image(image, mask)
 
         # ROI bounding box (+ pad in mm converted to voxels).
@@ -93,8 +95,9 @@ def _crop_one(args):
         ct_out = Path(out_dir) / f"{pid}{suffix}_{modality}.nrrd"
         msk_out = Path(out_dir) / f"{pid}{suffix}_{roi}-label.nrrd"
         Path(out_dir).mkdir(parents=True, exist_ok=True)
-        sitk.WriteImage(cropped_img, str(ct_out))
-        sitk.WriteImage(cropped_msk, str(msk_out))
+        from qradiomics.atomic import save_image_and_mask
+
+        save_image_and_mask(cropped_img, cropped_msk, ct_out, msk_out)
         return (pid, str(ct_out), str(msk_out), None)
     except Exception as e:
         return (pid, None, None, str(e))

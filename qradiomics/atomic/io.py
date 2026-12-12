@@ -8,7 +8,24 @@ from typing import Optional, Sequence, Tuple, Union
 import numpy as np
 import SimpleITK as sitk
 
-__all__ = ["check_geometry", "load_image_and_mask", "save_image_and_mask"]
+__all__ = [
+    "check_geometry",
+    "load_image",
+    "load_image_and_mask",
+    "save_image",
+    "save_image_and_mask",
+]
+
+
+def load_image(path: str | Path, pixel_type: Optional[int] = None) -> sitk.Image:
+    """Read one image (NRRD/NIfTI/MHA/...). Thin wrapper over ``sitk.ReadImage``.
+
+    ``pixel_type`` (e.g. ``sitk.sitkFloat32``) is forwarded only when given, so the
+    default keeps the on-disk pixel type exactly like a plain ``sitk.ReadImage``.
+    """
+    if pixel_type is None:
+        return sitk.ReadImage(str(path))
+    return sitk.ReadImage(str(path), pixel_type)
 
 
 def load_image_and_mask(
@@ -33,8 +50,8 @@ def load_image_and_mask(
     Returns:
         ``(image, mask)`` as SimpleITK Image objects.
     """
-    image = sitk.ReadImage(str(image_path))
-    mask = sitk.ReadImage(str(mask_path))
+    image = load_image(image_path)
+    mask = load_image(mask_path)
     if require_compatible_geometry:
         check_geometry(
             image,
@@ -76,6 +93,18 @@ def check_geometry(
         )
 
 
+def save_image(
+    image: sitk.Image,
+    path: str | Path,
+    *,
+    compress: bool = True,
+) -> Path:
+    """Write one image; NRRD is compressed by default (project rule: lossless, ~2x smaller)."""
+    p = Path(path)
+    sitk.WriteImage(image, str(p), bool(compress))
+    return p
+
+
 def save_image_and_mask(
     image: Union[sitk.Image, np.ndarray],
     mask: Union[sitk.Image, np.ndarray],
@@ -94,8 +123,8 @@ def save_image_and_mask(
         msk_sitk.CopyInformation(img_sitk)
     check_geometry(img_sitk, msk_sitk)
     ip, mp = Path(image_path), Path(mask_path)
-    sitk.WriteImage(img_sitk, str(ip), bool(compress))
-    sitk.WriteImage(msk_sitk, str(mp), bool(compress))
+    save_image(img_sitk, ip, compress=compress)
+    save_image(msk_sitk, mp, compress=compress)
     return ip, mp
 
 

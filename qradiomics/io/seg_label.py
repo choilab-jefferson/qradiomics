@@ -77,6 +77,8 @@ def write_target_label(seg_path, layers: Iterable[int], out_path, loaded=None) -
     """
     import SimpleITK as sitk
 
+    from qradiomics.atomic.io import save_image
+
     layers = [int(i) for i in layers]
     data, hdr = loaded if loaded is not None else load_seg(seg_path)
     try:
@@ -96,7 +98,7 @@ def write_target_label(seg_path, layers: Iterable[int], out_path, loaded=None) -
         img.SetDirection(tuple(float(x) for x in d.flatten()))
     out_path = Path(out_path)
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    sitk.WriteImage(img, str(out_path), useCompression=True)
+    save_image(img, out_path)
     return out_path
 
 

@@ -1,5 +1,62 @@
 # Changelog
 
+## v0.9.11 (2026-12-12)
+
+No dependency changes; no files removed; the 5 shipped patterns and the `rtools`
+default engine are unchanged.
+
+- **Fixed:** `LogisticRegression` HPO grid in `qradiomics.classification.registry`
+  now uses `l1_ratio` (`[1.0, 0.0]`) on `scikit-learn >= 1.10` (where `penalty` was
+  removed) while keeping `penalty` on older `scikit-learn` versions.
+- **Fixed:** PET DICOM reader (`read_pet_suv`) now projects `ImagePositionPatient`
+  onto the canonicalized `ImageOrientationPatient` slice normal rather than assuming
+  axial Z (#38). Handles sagittal, coronal, and oblique acquisition planes without
+  zero-spacing crashes or Z-jitter ordering corruption, rejects non-parallel /
+  rotating-MIP series with inconsistent `ImageOrientationPatient` across slices,
+  guards missing/empty `SliceThickness`, and records `qc_warnings` on degenerate
+  slice spacing fallback.
+
+- **Added:** `qr extract --resample <mm>` (#36), opt-in for every engine. pyradiomics sets
+  `resampledPixelSpacing` (flag wins over the pattern); rtools and pysera read a resampled copy
+  (image BSpline or the pattern interpolator, mask nearest, resample only, no crop: cropping with
+  `atomic.preprocess_pair` changed 78 of 97 rtools features on a synthetic case because it shifts
+  the resample grid) written under the job dir and removed afterwards. `--resample 0` forces the
+  native grid. The provenance sidecar records the applied spacing for any engine. Without the flag
+  rtools/pysera output is unchanged (the pattern's `preprocessing.resample` never reaches them).
+- **Fixed:** `qr preprocess` wrote uncompressed NRRD (#36); it now compresses (new
+  `qradiomics.atomic.save_image`, compressed by default).
+- **Fixed:** `qr extract -p` ignored a pattern's `preprocessing.resample` (#30). Its `spacing`
+  (and `interpolator`/`interpolation`) now map to PyRadiomics `resampledPixelSpacing` /
+  `interpolator` unless `feature_extraction.settings` already sets them, and the provenance
+  sidecar `resampled_spacing_mm` reflects it. Only the pyradiomics engine takes the pattern's
+  resample; rtools and pysera still run on the native grid unless `--resample` is given (#36;
+  rtools prints a note naming the flag).
+  **Re-extract:** results from the `nsclc_survival`, `standard_radiomics` and
+  `survival_analysis` patterns that were labelled 1 mm were extracted on the native grid.
+  The earlier line below saying the pyradiomics-only yaml settings "are applied by that engine"
+  was false for `preprocessing.resample` (and for `config_ref`, which is still unused).
+- **Fixed:** `compute_adaptive_focal_spacing` axis order (#35). The defaults were written z,y,x
+  but indexed in SimpleITK x,y,z order, so CT-FM focal crops had z and x swapped (x resampled at
+  0.5-3 mm, z at 0.25-1 mm). Defaults are now explicit `DEFAULT_FOCAL_RESAMPLE_MM_XYZ = (1, 1, 3)`,
+  `DEFAULT_MIN_FOCAL_SPACING_MM_XYZ = (0.25, 0.25, 0.5)` and `DEFAULT_TARGET_ROI_VOXELS_XYZ =
+  (64, 64, 32)` (the last had the same swap); the old names remain as deprecated aliases holding
+  the corrected values. **Re-extract:** focal CT-FM features produced before this fix with the
+  default spacings have z/x swapped.
+- **Fixed:** provenance sidecar follow-ups (#34). `qr extract` removes the old sidecar before
+  replacing `features.csv`, so a crash leaves none instead of a stale one. Multi-label masks run
+  through pysera (which keeps every non-zero label, not the `==1` voxels the sidecar hashes) get
+  `provenance_error="roi-rule-unverified:pysera"`. Error rows keep `image_path`/`mask_path`.
+- **Added:** opt-in `object_id` row key for `qr extract` (#32). A manifest with an `object_id`
+  column keys every row on (`patient_id`, `object_id`) in all engines, in the multi-engine merge
+  and in the provenance sidecar; `features.csv` and the sidecar gain an `object_id` column after
+  `patient_id`. Without the column the output is unchanged.
+- **Added:** public `qradiomics.roi_hash` module with `roi_hash` and `source_roi_hash`
+  (numpy and hashlib only), so xrad can import the hash definitions.
+- **Deprecated:** `qradiomics.contract` is frozen; importing it emits a `FutureWarning`.
+  The contract lives in xrad; removal at 1.0.0.
+- **Changed:** new `qradiomics.roi_hash.roi_hash` binarizes and pins `<f8`; the deprecated
+  `contract.roi_hash` is unchanged.
+
 ## v0.9.10 (2026-12-01)
 
 No dependency changes; no files removed; the 5 shipped patterns and the `rtools`

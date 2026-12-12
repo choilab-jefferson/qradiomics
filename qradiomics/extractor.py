@@ -98,6 +98,7 @@ class RadiomicsExtractor:
         # and apply them explicitly afterwards.
         image_types = extractor_params.pop("image_types", ["Original"])
         feature_classes = extractor_params.pop("feature_classes", None)
+        extractor_params.pop("resample_spacing_mm", None)  # rtools/pysera only (#36)
 
         try:
             extractor = _configure_extractor(
@@ -127,28 +128,39 @@ class RadiomicsExtractor:
             for row in csv.DictReader(f):
                 rows.append(row)
 
+        # Opt-in row key: a manifest with an ``object_id`` column keys every row
+        # on (patient_id, object_id); without it nothing changes.
+        keyed = has_object_id(rows)
+        n_id_cols = 2 if keyed else 1
+
         if jobs <= 1:
             # Sequential path — preserved verbatim from the original
             # implementation so single-job behaviour is unchanged.
             for row in rows:
                 patient_id = row.get("patient_id")
+                object_id = row.get("object_id") if keyed else None
+                label = row_label(patient_id, object_id)
                 image_path = row.get("image_path")
                 mask_path = row.get("mask_path")
-                logger.info("Extracting features for %s", patient_id)
+                logger.info("Extracting features for %s", label)
                 try:
                     if not mask_path or mask_path.strip() == "":
                         logger.warning(
                             "Skipping %s: no mask provided (radiomics requires a segmentation mask)",
-                            patient_id,
+                            label,
                         )
                         patients_skipped += 1
                         continue
-                    feature_dict = _extract_one(extractor, patient_id, image_path, mask_path)
+                    feature_dict = _extract_one(
+                        extractor, patient_id, image_path, mask_path, object_id
+                    )
                     all_features.append(feature_dict)
                     patients_processed += 1
-                    logger.info("Extracted %d features for %s", len(feature_dict) - 1, patient_id)
+                    logger.info(
+                        "Extracted %d features for %s", len(feature_dict) - n_id_cols, label
+                    )
                 except Exception as e:
-                    logger.error("Failed to extract features for %s: %s", patient_id, e)
+                    logger.error("Failed to extract features for %s: %s", label, e)
                     patients_failed += 1
         else:
             # Parallel path. The extractor itself is pickleable (PyRadiomics
@@ -163,28 +175,31 @@ class RadiomicsExtractor:
                 future_to_pid: Dict[Any, str] = {}
                 for row in rows:
                     patient_id = row.get("patient_id") or ""
+                    object_id = (row.get("object_id") or "") if keyed else None
+                    label = row_label(patient_id, object_id)
                     image_path = row.get("image_path") or ""
                     mask_path = row.get("mask_path") or ""
                     if not mask_path or mask_path.strip() == "":
                         logger.warning(
                             "Skipping %s: no mask provided",
-                            patient_id,
+                            label,
                         )
                         patients_skipped += 1
                         continue
-                    fut = ex.submit(_extract_one_worker, patient_id, image_path, mask_path)
-                    future_to_pid[fut] = patient_id
+                    extra = (object_id,) if keyed else ()
+                    fut = ex.submit(_extract_one_worker, patient_id, image_path, mask_path, *extra)
+                    future_to_pid[fut] = label
 
                 for fut in as_completed(future_to_pid):
-                    patient_id = future_to_pid[fut]
+                    label = future_to_pid[fut]
                     try:
                         feature_dict = fut.result()
                         all_features.append(feature_dict)
                         patients_processed += 1
                         logger.info(
                             "Extracted %d features for %s",
-                            len(feature_dict) - 1,
-                            patient_id,
+                            len(feature_dict) - n_id_cols,
+                            label,
                         )
                     except BrokenProcessPool:
                         # A worker killed mid-extraction (commonly the OS OOM
@@ -195,11 +210,11 @@ class RadiomicsExtractor:
                         logger.error(
                             "Worker process died extracting %s (likely out of "
                             "memory) — re-run with fewer jobs (e.g. jobs=1)",
-                            patient_id,
+                            label,
                         )
                         patients_failed += 1
                     except Exception as e:
-                        logger.error("Failed to extract features for %s: %s", patient_id, e)
+                        logger.error("Failed to extract features for %s: %s", label, e)
                         patients_failed += 1
 
         features_path = job_dir / "features.csv"
@@ -216,11 +231,11 @@ class RadiomicsExtractor:
                 writer.writeheader()
                 writer.writerows(all_features)
 
-            feature_count = len(fieldnames) - 1
+            feature_count = len(fieldnames) - n_id_cols
         else:
             feature_count = 0
             with open(features_path, "w") as f:
-                f.write("patient_id\n")
+                f.write("patient_id,object_id\n" if keyed else "patient_id\n")
 
         logger.info(
             "Extraction complete for job %s: %s patients, %s features, %s failed, %s skipped",
@@ -240,6 +255,26 @@ class RadiomicsExtractor:
             "status": "extracted" if patients_processed > 0 else "error",
             "timestamp": datetime.now(timezone.utc).isoformat(),
         }
+
+
+def has_object_id(rows: List[Dict[str, Any]]) -> bool:
+    """True when the manifest rows carry the opt-in ``object_id`` column."""
+    return bool(rows) and "object_id" in rows[0]
+
+
+def row_label(patient_id: Optional[str], object_id: Optional[str]) -> str:
+    """Log label of one manifest row: the patient id, plus the object id if keyed."""
+    return f"{patient_id}/{object_id}" if object_id is not None else str(patient_id)
+
+
+def temp_key(patient_id: Optional[str], object_id: Optional[str]) -> str:
+    """Filesystem-safe, collision-free temp-name part for one (patient_id, object_id) key.
+
+    Plain concatenation collides ("a_b", "c") vs ("a", "b_c") and breaks on "/" in an id.
+    """
+    import hashlib
+
+    return hashlib.blake2b(repr((patient_id, object_id)).encode(), digest_size=8).hexdigest()
 
 
 def union_fieldnames(rows: List[Dict[str, Any]]) -> List[str]:
@@ -317,19 +352,27 @@ def _worker_init(
     )
 
 
-def _extract_one_worker(patient_id: str, image_path: str, mask_path: str) -> Dict[str, Any]:
+def _extract_one_worker(
+    patient_id: str, image_path: str, mask_path: str, object_id: Optional[str] = None
+) -> Dict[str, Any]:
     """Single-patient extraction body executed inside a pool worker."""
     if _WORKER_EXTRACTOR is None:  # pragma: no cover
         raise RuntimeError("Worker extractor not initialised")
-    return _extract_one(_WORKER_EXTRACTOR, patient_id, image_path, mask_path)
+    return _extract_one(_WORKER_EXTRACTOR, patient_id, image_path, mask_path, object_id)
 
 
 def _extract_one(
-    extractor: Any, patient_id: Optional[str], image_path: Optional[str], mask_path: Optional[str]
+    extractor: Any,
+    patient_id: Optional[str],
+    image_path: Optional[str],
+    mask_path: Optional[str],
+    object_id: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Run PyRadiomics on one (image, mask) pair and shape the row."""
     features = extractor.execute(image_path, mask_path)
     feature_dict: Dict[str, Any] = {"patient_id": patient_id}
+    if object_id is not None:
+        feature_dict["object_id"] = object_id
     for key, value in features.items():
         if key.startswith("diagnostics_"):
             continue

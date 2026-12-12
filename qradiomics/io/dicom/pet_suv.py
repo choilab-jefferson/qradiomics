@@ -153,11 +153,131 @@ def _slice_z(ds) -> Optional[float]:
     return None
 
 
+_IOP_CONSISTENCY_TOL = 1e-3
+
+
+def _parse_iop(obj) -> Optional[List[float]]:
+    """Extract 6 finite ImageOrientationPatient floats, or ``None`` if absent/invalid."""
+    raw = getattr(obj, "ImageOrientationPatient", None)
+    if raw is None:
+        return None
+    try:
+        vals = [float(v) for v in raw]
+    except (TypeError, ValueError):
+        return None
+    if len(vals) != 6 or not all(math.isfinite(v) for v in vals):
+        return None
+    return vals
+
+
+def _slice_normal(iop: List[float]) -> Optional[Tuple[float, float, float]]:
+    """Canonicalized unit slice normal ``cross(row, col)`` from 6-element IOP.
+
+    The dominant component is forced positive so standard axial stacks map to
+    ``(0, 0, +1)`` regardless of patient position (HFS/HFP/FFS/FFP), keeping
+    slice ordering identical to ``IPP[2]`` for pure axial acquisitions while
+    handling arbitrary oblique planes without cosine foreshortening.
+    """
+    import numpy as np
+
+    row_dir = np.asarray(iop[:3], dtype=float)
+    col_dir = np.asarray(iop[3:], dtype=float)
+    n = np.cross(row_dir, col_dir)
+    norm = float(np.linalg.norm(n))
+    if not math.isfinite(norm) or norm < 1e-6:
+        return None
+    n = n / norm
+    dom = int(np.argmax(np.abs(n)))
+    if n[dom] < 0:
+        n = -n
+    return (float(n[0]), float(n[1]), float(n[2]))
+
+
+def _validate_iop_consistency(
+    iops: List[Optional[List[float]]],
+    tol: float = _IOP_CONSISTENCY_TOL,
+) -> Optional[List[float]]:
+    """Validate that all present IOP vectors match within ``tol``; return reference IOP."""
+    valid = [iop for iop in iops if iop is not None]
+    if not valid:
+        return None
+    ref = valid[0]
+    max_diff = max(
+        (max(abs(a - b) for a, b in zip(iop, ref)) for iop in valid[1:]),
+        default=0.0,
+    )
+    if max_diff > tol:
+        raise ValueError(
+            f"Inconsistent ImageOrientationPatient across slices/frames "
+            f"(max diff {max_diff:.4f} > {tol}); non-parallel or rotating-MIP "
+            f"series cannot be reconstructed as a 3D volume"
+        )
+    return ref
+
+
+def _safe_slice_thickness(obj, default: float = 1.0) -> float:
+    """Parse positive finite SliceThickness from ``obj``, falling back to ``default``."""
+    raw = getattr(obj, "SliceThickness", None)
+    try:
+        val = float(raw)
+    except (TypeError, ValueError):
+        return default
+    return val if math.isfinite(val) and val > 0.0 else default
+
+
+def _slice_axis_index(ipp_list: List[List[float]]) -> Optional[int]:
+    """Index (0/1/2) of the axis along which ImagePositionPatient varies.
+
+    Fallback for series lacking ``ImageOrientationPatient``: chooses the axis
+    with the largest coordinate span (tie-breaking toward Z) so small Z jitter
+    on rotated planes cannot override the true slice axis. Returns ``None``
+    when the stack is degenerate or has fewer than two positions.
+    """
+    if len(ipp_list) < 2:
+        return None
+    ranges = [max(p[i] for p in ipp_list) - min(p[i] for p in ipp_list) for i in range(3)]
+    best = max((0, 1, 2), key=lambda i: (ranges[i], i == 2))
+    return best if ranges[best] > 0.0 else None
+
+
+def _slice_coords_from_geometry(
+    ipp_list: List[List[float]],
+    ref_iop: Optional[List[float]],
+) -> List[float]:
+    """Project IPP positions onto the slice normal (or dominant axis without IOP)."""
+    if ref_iop is not None:
+        normal = _slice_normal(ref_iop)
+        if normal is not None:
+            return [p[0] * normal[0] + p[1] * normal[1] + p[2] * normal[2] for p in ipp_list]
+    axis = _slice_axis_index(ipp_list)
+    if axis is not None:
+        return [p[axis] for p in ipp_list]
+    return [p[2] for p in ipp_list]
+
+
+def _extract_ipp_list(datasets) -> Optional[List[List[float]]]:
+    """Return 3-element finite IPP lists for all datasets, or ``None`` if any is invalid."""
+    ipp_list: List[List[float]] = []
+    for ds in datasets:
+        raw = getattr(ds, "ImagePositionPatient", None)
+        if raw is None:
+            return None
+        try:
+            ipp = [float(v) for v in raw]
+        except (TypeError, ValueError):
+            return None
+        if len(ipp) != 3 or not all(math.isfinite(v) for v in ipp):
+            return None
+        ipp_list.append(ipp)
+    return ipp_list
+
+
 def _read_sorted(dicom_files: List[Path]):
-    """Read every DICOM file, sort by z-location, return list of (ds, z)."""
+    """Read every DICOM file, validate IOP consistency, and sort along the slice normal."""
     import pydicom
 
-    rows = []
+    datasets = []
+    zs = []
     for p in dicom_files:
         if not p.is_file():
             continue
@@ -168,7 +288,15 @@ def _read_sorted(dicom_files: List[Path]):
         z = _slice_z(ds)
         if z is None:
             continue
-        rows.append((ds, z))
+        datasets.append(ds)
+        zs.append(z)
+    ref_iop = _validate_iop_consistency([_parse_iop(ds) for ds in datasets])
+    ipp_list = _extract_ipp_list(datasets) if datasets else None
+    if ipp_list is not None:
+        coords = _slice_coords_from_geometry(ipp_list, ref_iop)
+        rows = list(zip(datasets, coords))
+    else:
+        rows = list(zip(datasets, zs))
     rows.sort(key=lambda x: x[1])
     return rows
 
@@ -183,7 +311,12 @@ def _geometry(rows):
     if len(zs) >= 2:
         pz = float(round(float(np.mean(np.diff(zs))), 6))
     else:
-        pz = float(getattr(ds0, "SliceThickness", 1.0))
+        pz = _safe_slice_thickness(ds0)
+    if not math.isfinite(pz) or pz <= 0.0:
+        # Degenerate stack (every slice position identical, or a single slice
+        # with no thickness metadata): SimpleITK refuses zero spacing outright,
+        # so fall back to the tagged slice thickness, then to 1 mm.
+        pz = _safe_slice_thickness(ds0)
     spacing = (px, py, pz)
     origin = tuple(float(v) for v in ds0.ImagePositionPatient)
     iop = [float(v) for v in ds0.ImageOrientationPatient]  # 6 floats
@@ -818,8 +951,9 @@ def _read_enhanced_pet_suv(
         suv_frames[i] = u * factor
         factors.append(factor)
 
-    # Sort frames by ImagePositionPatient[2] and construct SimpleITK geometry
+    # Validate IOP consistency and sort frames along the slice normal
     ipp_list = []
+    iops = []
     for i in range(n_frames):
         pf = pfs[i]
         pps = _fg_get(pf, sf, "PlanePositionSequence")
@@ -827,29 +961,38 @@ def _read_enhanced_pet_suv(
             raise ValueError("Missing PlanePositionSequence (0020,9113)")
         ipp = [float(v) for v in pps[0].ImagePositionPatient]
         ipp_list.append(ipp)
+        pos_seq_i = _fg_get(pf, sf, "PlaneOrientationSequence")
+        iops.append(_parse_iop(pos_seq_i[0]) if pos_seq_i else None)
 
-    z_vals = [ipp[2] for ipp in ipp_list]
-    order = np.argsort(z_vals)
+    ref_iop = _validate_iop_consistency(iops)
+    sort_vals = _slice_coords_from_geometry(ipp_list, ref_iop)
+    order = np.argsort(sort_vals)
     raw_stack = raw_frames[order].astype(np.float32)
     suv_stack = suv_frames[order].astype(np.float32)
     sorted_ipp = [ipp_list[idx] for idx in order]
-    sorted_zs = [z_vals[idx] for idx in order]
+    sorted_coords = [sort_vals[idx] for idx in order]
 
     pms = _fg_get(pfs[order[0]], sf, "PixelMeasuresSequence")
+    st_default = _safe_slice_thickness(pms[0]) if pms else 1.0
     if pms and hasattr(pms[0], "PixelSpacing"):
         px, py = (float(v) for v in pms[0].PixelSpacing)
-        st_default = float(getattr(pms[0], "SliceThickness", 1.0))
     else:
-        px, py, st_default = 1.0, 1.0, 1.0
-    pz = float(round(float(np.mean(np.diff(sorted_zs))), 6)) if len(sorted_zs) >= 2 else st_default
+        px, py = 1.0, 1.0
+    pz = (
+        float(round(float(np.mean(np.diff(sorted_coords))), 6))
+        if len(sorted_coords) >= 2
+        else st_default
+    )
+    qc_warnings: List[str] = []
+    if len(sorted_coords) >= 2 and (not math.isfinite(pz) or pz <= 0.0):
+        pz = st_default
+        qc_warnings.append("Degenerate slice spacing (pz <= 0); fell back to SliceThickness")
+    elif not math.isfinite(pz) or pz <= 0.0:
+        pz = 1.0
     spacing = (px, py, pz)
     origin = tuple(sorted_ipp[0])
 
-    pos_seq = _fg_get(pfs[order[0]], sf, "PlaneOrientationSequence")
-    if pos_seq and hasattr(pos_seq[0], "ImageOrientationPatient"):
-        iop = [float(v) for v in pos_seq[0].ImageOrientationPatient]
-    else:
-        iop = [1.0, 0.0, 0.0, 0.0, 1.0, 0.0]
+    iop = ref_iop if ref_iop is not None else [1.0, 0.0, 0.0, 0.0, 1.0, 0.0]
     row_dir = np.array(iop[:3])
     col_dir = np.array(iop[3:])
     slice_dir = np.cross(row_dir, col_dir)
@@ -890,7 +1033,7 @@ def _read_enhanced_pet_suv(
         units=detected_units,
         suv_type=str(suv_type).upper(),
         sop_class_uid=sop_uid,
-        qc_warnings=(),
+        qc_warnings=tuple(qc_warnings),
     )
 
 
@@ -1008,6 +1151,12 @@ def read_pet_suv(
     raw_stack = np.stack(raw_slices, axis=0)
     suv_stack = np.stack(suv_slices, axis=0)
     spacing, origin, direction = _geometry(rows)
+    if len(rows) >= 2:
+        raw_pz = float(round(float(np.mean(np.diff([r[1] for r in rows]))), 6))
+        if not math.isfinite(raw_pz) or raw_pz <= 0.0:
+            msg = "Degenerate slice spacing (pz <= 0); fell back to SliceThickness"
+            if msg not in warnings_set:
+                warnings_set.append(msg)
 
     raw_img = sitk.GetImageFromArray(raw_stack)
     raw_img.SetSpacing(spacing)

@@ -14,8 +14,10 @@ from qradiomics.cli.commands import (
     extract,
     hu_correct,
     lidc,
+    longitudinal,
     ml,
     pacs,
+    phi,
     preprocess,
     register,
     results,
@@ -68,8 +70,12 @@ cli.add_command(results)
 cli.add_command(select)
 cli.add_command(analyze)
 cli.add_command(lidc)
+if longitudinal is not None:
+    cli.add_command(longitudinal)
 cli.add_command(ml)
 cli.add_command(pacs)
+if phi is not None:
+    cli.add_command(phi)
 cli.add_command(workflow)
 cli.add_command(config)
 cli.add_command(models)

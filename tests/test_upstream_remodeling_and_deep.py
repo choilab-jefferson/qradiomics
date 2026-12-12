@@ -114,8 +114,8 @@ def test_adaptive_zoom_spacing_small_vs_large_roi():
     """Small ROIs (< 10 mm) get fine sub-millimeter spacing; large ROIs clamp to base_resample_mm."""
     small_sp = compute_adaptive_zoom_spacing(6.4)
     large_sp = compute_adaptive_zoom_spacing(120.0)
-    assert small_sp[0] < 3.0 and small_sp[1] < 1.0 and small_sp[2] < 1.0
-    assert large_sp == (3.0, 1.0, 1.0)
+    assert small_sp[0] < 1.0 and small_sp[1] < 1.0 and small_sp[2] < 3.0
+    assert large_sp == (1.0, 1.0, 3.0)  # (x, y, z): z is the coarse axis
 
     # SimpleITK mask test
     arr = np.zeros((20, 40, 40), dtype=np.uint8)
@@ -123,9 +123,29 @@ def test_adaptive_zoom_spacing_small_vs_large_roi():
     mask_sitk = sitk.GetImageFromArray(arr)
     mask_sitk.SetSpacing((1.0, 1.0, 2.0))
     sp_sitk = compute_adaptive_focal_spacing(mask_sitk)
-    assert sp_sitk[0] < 3.0 and sp_sitk[1] < 1.0
+    assert sp_sitk[0] < 1.0 and sp_sitk[1] < 1.0
     k1 = focal_crop_key(mask_sitk, resample_mm=sp_sitk)
     assert isinstance(k1, str) and len(k1) == 16
+
+
+def test_adaptive_focal_spacing_axis_order_xyz():
+    """#35: defaults are (x, y, z); z gets the coarse spacing, x/y the fine one."""
+    # numpy (z, y, x) = (40, 40, 200): long thin box along x; source spacing non-uniform.
+    arr = np.zeros((40, 40, 200), dtype=np.uint8)
+    arr[10:30, 10:30, 20:180] = 1
+    mask = sitk.GetImageFromArray(arr)
+    mask.SetSpacing((1.0, 1.0, 5.0))  # SimpleITK (x, y, z)
+    # ROI extent mm (x, y, z) = (160, 20, 100); ideal = extent / voxels_xyz (64, 64, 32):
+    # x -> 2.5 clamps to 1.0, y -> 0.3125, z -> 3.125 clamps to 3.0.
+    assert compute_adaptive_focal_spacing(mask) == (1.0, 0.3125, 3.0)
+    # Small ROI: extent mm (x, y, z) = (4, 4, 10); spacing ideal = extent / voxels_xyz (64, 64, 32).
+    arr2 = np.zeros((40, 40, 40), dtype=np.uint8)
+    arr2[10:12, 10:14, 10:14] = 1
+    m2 = sitk.GetImageFromArray(arr2)
+    m2.SetSpacing((1.0, 1.0, 5.0))
+    sp = compute_adaptive_focal_spacing(m2)
+    assert sp == (0.25, 0.25, 0.5)  # fine x/y, coarser z, in x,y,z order
+    assert sp[2] > sp[0] and sp[2] > sp[1]
 
 
 # ---------------------------------------------------------------------------

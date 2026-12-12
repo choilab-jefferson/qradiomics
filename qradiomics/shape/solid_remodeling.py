@@ -460,16 +460,18 @@ def compute_solid_core_shape(
 
 def compute_one_solid_shape(args: Any) -> Optional[Dict[str, Any]]:
     """Worker-compatible wrapper matching JLR ``compute_one_solid_shape((image_file, contour, img, mask))``."""
+    from qradiomics.atomic.io import load_image
+
     try:
         image_file, contour, img_or_path, mask_or_path = args
         if isinstance(img_or_path, (sitk.Image, np.ndarray)):
             c_img = img_or_path
         else:
-            c_img = sitk.ReadImage(str(img_or_path))
+            c_img = load_image(img_or_path)
         if isinstance(mask_or_path, (sitk.Image, np.ndarray)):
             m_img = mask_or_path
         else:
-            m_img = sitk.ReadImage(str(mask_or_path))
+            m_img = load_image(mask_or_path)
 
         metrics = compute_solid_core_shape(c_img, m_img)
         if metrics is None:
